@@ -1,0 +1,147 @@
+export const PERMISSIONS = [
+  { key: "dashboard.view", group: "Overview", label: "View the dashboard" },
+  { key: "customers.view", group: "Customers", label: "View customers" },
+  { key: "customers.manage", group: "Customers", label: "Add and edit customers" },
+  { key: "customers.export", group: "Customers", label: "Export the customer list" },
+  { key: "staff.view", group: "Employees", label: "View employees" },
+  { key: "staff.manage", group: "Employees", label: "Invite, edit and suspend employees" },
+  { key: "washes.view", group: "Car wash", label: "View the car wash queue and history" },
+  { key: "washes.operate", group: "Car wash", label: "Check in vehicles and manage jobs" },
+  { key: "washes.perform", group: "Car wash", label: "Be assigned as attendant and update own jobs" },
+  { key: "washes.inspect", group: "Car wash", label: "Pass or fail quality inspection" },
+  { key: "washes.bays", group: "Car wash", label: "Manage washing bays" },
+  { key: "washes.configure", group: "Car wash", label: "Change services, prices, stages and commission" },
+  { key: "commissions.view", group: "Car wash", label: "View everyone's performance and commission" },
+  { key: "payments.record", group: "Payments", label: "Take payments and release vehicles" },
+  { key: "payments.credit", group: "Payments", label: "Give discounts and release on credit" },
+  { key: "payments.reverse", group: "Payments", label: "Reverse posted payments" },
+  { key: "branches.all", group: "Branches", label: "Work across all branches" },
+  { key: "branches.manage", group: "Branches", label: "Add and edit branches" },
+  { key: "settings.manage", group: "Administration", label: "Change business settings" },
+  { key: "roles.manage", group: "Administration", label: "Edit roles and permissions" },
+  { key: "audit.view", group: "Administration", label: "View the audit log" },
+] as const;
+
+export type Permission = (typeof PERMISSIONS)[number]["key"];
+
+export const ALL_PERMISSIONS: Permission[] = PERMISSIONS.map((p) => p.key);
+
+export function isPermission(value: string): value is Permission {
+  return ALL_PERMISSIONS.some((key) => key === value);
+}
+
+/** Full-access roles pick up permissions added later without a data migration. */
+export function effectivePermissions(role: {
+  fullAccess: boolean;
+  permissions: string[];
+}): Permission[] {
+  return role.fullAccess ? ALL_PERMISSIONS : role.permissions.filter(isPermission);
+}
+
+/** Nobody may hand out, or take over, more access than they hold themselves. */
+export function canGrant(actor: Permission[], target: Permission[]): boolean {
+  return target.every((permission) => actor.includes(permission));
+}
+
+type DefaultRole = {
+  key: string;
+  name: string;
+  fullAccess: boolean;
+  permissions: Permission[];
+};
+
+const CUSTOMER_DESK: Permission[] = ["customers.view", "customers.manage"];
+
+export const DEFAULT_ROLES: DefaultRole[] = [
+  { key: "super_admin", name: "Super Administrator", fullAccess: true, permissions: [] },
+  { key: "business_owner", name: "Business Owner", fullAccess: true, permissions: [] },
+  {
+    key: "general_manager",
+    name: "General Manager",
+    fullAccess: false,
+    permissions: ALL_PERMISSIONS.filter((p) => p !== "roles.manage"),
+  },
+  {
+    key: "branch_manager",
+    name: "Branch Manager",
+    fullAccess: false,
+    permissions: [
+      "dashboard.view",
+      ...CUSTOMER_DESK,
+      "customers.export",
+      "staff.view",
+      "staff.manage",
+      "audit.view",
+      "washes.view",
+      "washes.operate",
+      "washes.perform",
+      "washes.inspect",
+      "washes.bays",
+      "commissions.view",
+      "payments.record",
+      "payments.credit",
+      "payments.reverse",
+    ],
+  },
+  {
+    key: "accountant",
+    name: "Accountant",
+    fullAccess: false,
+    permissions: [
+      "dashboard.view",
+      "customers.view",
+      "customers.export",
+      "branches.all",
+      "audit.view",
+      "washes.view",
+      "commissions.view",
+      "payments.reverse",
+    ],
+  },
+  {
+    key: "cashier",
+    name: "Cashier",
+    fullAccess: false,
+    permissions: [...CUSTOMER_DESK, "washes.view", "washes.operate", "payments.record"],
+  },
+  {
+    key: "wash_supervisor",
+    name: "Car Wash Supervisor",
+    fullAccess: false,
+    permissions: [
+      ...CUSTOMER_DESK,
+      "staff.view",
+      "washes.view",
+      "washes.operate",
+      "washes.perform",
+      "washes.inspect",
+      "commissions.view",
+    ],
+  },
+  {
+    key: "wash_attendant",
+    name: "Car Wash Attendant",
+    fullAccess: false,
+    permissions: ["customers.view", "washes.view", "washes.perform"],
+  },
+  {
+    key: "carpet_supervisor",
+    name: "Carpet Cleaning Supervisor",
+    fullAccess: false,
+    permissions: [...CUSTOMER_DESK, "staff.view"],
+  },
+  {
+    key: "carpet_technician",
+    name: "Carpet Cleaning Technician",
+    fullAccess: false,
+    permissions: ["customers.view"],
+  },
+  { key: "driver", name: "Driver", fullAccess: false, permissions: [] },
+  { key: "inventory_manager", name: "Inventory Manager", fullAccess: false, permissions: [] },
+  {
+    key: "customer_support",
+    name: "Customer Support",
+    fullAccess: false,
+    permissions: [...CUSTOMER_DESK, "branches.all", "washes.view"],
+  },
+];
