@@ -1,0 +1,117 @@
+/* eslint-disable */
+/**
+ * Generated `api` utility.
+ *
+ * THIS CODE IS AUTOMATICALLY GENERATED.
+ *
+ * To regenerate, run `npx convex dev`.
+ * @module
+ */
+
+import type * as admin_audit from "../admin/audit.js";
+import type * as admin_branches from "../admin/branches.js";
+import type * as admin_settings from "../admin/settings.js";
+import type * as customers_mutations from "../customers/mutations.js";
+import type * as customers_queries from "../customers/queries.js";
+import type * as dashboard from "../dashboard.js";
+import type * as hercules from "../hercules.js";
+import type * as lib_access from "../lib/access.js";
+import type * as lib_audit from "../lib/audit.js";
+import type * as lib_carWash from "../lib/carWash.js";
+import type * as lib_counters from "../lib/counters.js";
+import type * as lib_customers from "../lib/customers.js";
+import type * as lib_errors from "../lib/errors.js";
+import type * as migrations from "../migrations.js";
+import type * as payments from "../payments.js";
+import type * as schema_audit from "../schema/audit.js";
+import type * as schema_carWash from "../schema/carWash.js";
+import type * as schema_core from "../schema/core.js";
+import type * as schema_customers from "../schema/customers.js";
+import type * as schema_payments from "../schema/payments.js";
+import type * as schema_staff from "../schema/staff.js";
+import type * as session from "../session.js";
+import type * as shared_carWash from "../shared/carWash.js";
+import type * as shared_customers from "../shared/customers.js";
+import type * as shared_money from "../shared/money.js";
+import type * as shared_permissions from "../shared/permissions.js";
+import type * as shared_phone from "../shared/phone.js";
+import type * as shared_time from "../shared/time.js";
+import type * as staff_employees from "../staff/employees.js";
+import type * as staff_roles from "../staff/roles.js";
+import type * as users from "../users.js";
+import type * as washes_jobs from "../washes/jobs.js";
+import type * as washes_queries from "../washes/queries.js";
+import type * as washes_setup from "../washes/setup.js";
+import type * as washes_vehicles from "../washes/vehicles.js";
+
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
+declare const fullApi: ApiFromModules<{
+  "admin/audit": typeof admin_audit;
+  "admin/branches": typeof admin_branches;
+  "admin/settings": typeof admin_settings;
+  "customers/mutations": typeof customers_mutations;
+  "customers/queries": typeof customers_queries;
+  dashboard: typeof dashboard;
+  hercules: typeof hercules;
+  "lib/access": typeof lib_access;
+  "lib/audit": typeof lib_audit;
+  "lib/carWash": typeof lib_carWash;
+  "lib/counters": typeof lib_counters;
+  "lib/customers": typeof lib_customers;
+  "lib/errors": typeof lib_errors;
+  migrations: typeof migrations;
+  payments: typeof payments;
+  "schema/audit": typeof schema_audit;
+  "schema/carWash": typeof schema_carWash;
+  "schema/core": typeof schema_core;
+  "schema/customers": typeof schema_customers;
+  "schema/payments": typeof schema_payments;
+  "schema/staff": typeof schema_staff;
+  session: typeof session;
+  "shared/carWash": typeof shared_carWash;
+  "shared/customers": typeof shared_customers;
+  "shared/money": typeof shared_money;
+  "shared/permissions": typeof shared_permissions;
+  "shared/phone": typeof shared_phone;
+  "shared/time": typeof shared_time;
+  "staff/employees": typeof staff_employees;
+  "staff/roles": typeof staff_roles;
+  users: typeof users;
+  "washes/jobs": typeof washes_jobs;
+  "washes/queries": typeof washes_queries;
+  "washes/setup": typeof washes_setup;
+  "washes/vehicles": typeof washes_vehicles;
+}>;
+
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
+export declare const api: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "public">
+>;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
+export declare const internal: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "internal">
+>;
+
+export declare const components: {};
