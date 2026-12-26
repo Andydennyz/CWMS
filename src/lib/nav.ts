@@ -1,0 +1,54 @@
+import {
+  Bell,
+  Car,
+  ChartColumn,
+  IdCard,
+  Layers,
+  LayoutDashboard,
+  Package,
+  ReceiptText,
+  Settings,
+  Truck,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import type { Permission } from "@/convex/shared/permissions.ts";
+import type { RoutePath } from "@/router.tsx";
+
+export type NavItem = {
+  label: string;
+  to: RoutePath;
+  icon: LucideIcon;
+  /** Shown when the person holds at least one of these. */
+  anyOf?: Permission[];
+  /** Not built yet: listed for administrators only. */
+  planned?: boolean;
+};
+
+export const NAV_ITEMS: NavItem[] = [
+  { label: "Overview", to: "/overview", icon: LayoutDashboard },
+  { label: "Customers", to: "/customers", icon: Users, anyOf: ["customers.view"] },
+  { label: "Car Wash", to: "/car-wash", icon: Car, anyOf: ["washes.view"] },
+  { label: "Carpet Cleaning", to: "/carpet-cleaning", icon: Layers, planned: true },
+  { label: "POS & Billing", to: "/pos", icon: ReceiptText, planned: true },
+  { label: "Inventory", to: "/inventory", icon: Package, planned: true },
+  { label: "Logistics", to: "/logistics", icon: Truck, planned: true },
+  { label: "Employees", to: "/employees", icon: IdCard, anyOf: ["staff.view", "roles.manage"] },
+  { label: "Finance", to: "/finance", icon: Wallet, planned: true },
+  { label: "Reports", to: "/reports", icon: ChartColumn, planned: true },
+  { label: "Notifications", to: "/notifications", icon: Bell, planned: true },
+  {
+    label: "Settings",
+    to: "/settings",
+    icon: Settings,
+    anyOf: ["settings.manage", "branches.manage", "audit.view"],
+  },
+];
+
+export function visibleNav(permissions: Permission[]): NavItem[] {
+  return NAV_ITEMS.filter((item) => {
+    if (item.planned) return permissions.includes("settings.manage");
+    return !item.anyOf || item.anyOf.some((p) => permissions.includes(p));
+  });
+}
