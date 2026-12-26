@@ -1,15 +1,6 @@
-import react, { reactCompilerPreset } from '@vitejs/plugin-react'
-import babel from '@rolldown/plugin-babel'
-import { defineConfig } from 'vite'
+import { defineConfig } from "@usehercules/vite-tanstack";
 
-// https://vite.dev/config/
-export default defineConfig({
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: 'serve',
-  },
-  plugins: [
-    react(),
-    babel({ presets: [reactCompilerPreset()] })
-  ],
-})
+// The plugins, path aliases, dependency pre-bundling and dev server settings
+// all come from @usehercules/vite-tanstack. To extend them, pass options:
+//   defineConfig({ vite: { build: { sourcemap: true } }, prebundle: ["lodash/debounce"] })
+export default defineConfig();
