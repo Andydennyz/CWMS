@@ -4,7 +4,7 @@ import { type ActionCtx, internalMutation } from "./_generated/server";
 /**
  * Signs a short-lived token that proves this deployment's identity to
  * Hercules. Hercules checks it against this deployment's public keys, so the
- * token works anywhere `HERCULES_API_KEY` does and expires after 15 minutes.
+ * token expires after 15 minutes.
  *
  * Keep this internal. A public function would hand the token to any client.
  */
@@ -18,9 +18,8 @@ export const signToken = internalMutation({
 });
 
 /**
- * A token for calling Hercules from an action, in place of
- * `HERCULES_API_KEY`. It outlives the action, so get one at the top and reuse
- * it:
+ * A token for calling Hercules from an action. It outlives the action, so get
+ * one at the top and reuse it:
  *
  *   const hercules = new Hercules({ apiKey: await herculesToken(ctx) });
  */
