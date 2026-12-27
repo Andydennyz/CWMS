@@ -23,10 +23,8 @@ import { useAuthErrorToast } from "@/hooks/use-auth-error-toast.ts";
 import { site } from "@/lib/site.ts";
 import appCss from "@/index.css?url";
 
-// Hercules serves Google Fonts from the app's own origin. The path takes the
-// same query as https://fonts.googleapis.com/css2.
 const FONTS_HREF =
-  "/_hercules/font/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,100..1000&family=Space+Grotesk:wght@300..700&display=swap";
+  "https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,100..1000&family=Space+Grotesk:wght@300..700&display=swap";
 
 // The client reuses one session snapshot across navigations (`getAuthAction`
 // is a round trip) until it is a minute old or the tab was hidden.

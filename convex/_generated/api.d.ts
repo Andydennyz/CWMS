@@ -14,7 +14,6 @@ import type * as admin_settings from "../admin/settings.js";
 import type * as customers_mutations from "../customers/mutations.js";
 import type * as customers_queries from "../customers/queries.js";
 import type * as dashboard from "../dashboard.js";
-import type * as hercules from "../hercules.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_carWash from "../lib/carWash.js";
@@ -57,7 +56,6 @@ declare const fullApi: ApiFromModules<{
   "customers/mutations": typeof customers_mutations;
   "customers/queries": typeof customers_queries;
   dashboard: typeof dashboard;
-  hercules: typeof hercules;
   "lib/access": typeof lib_access;
   "lib/audit": typeof lib_audit;
   "lib/carWash": typeof lib_carWash;

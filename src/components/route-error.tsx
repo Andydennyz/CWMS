@@ -14,8 +14,7 @@ export default function RouteError({ error, reset }: ErrorComponentProps) {
   }, [queryErrorResetBoundary, reset, router]);
 
   useEffect(() => {
-    // The Hercules preview console picks up errors logged with this prefix.
-    console.error("[Runtime Error]", error);
+    console.error("Route error:", error);
   }, [error]);
 
   useEffect(() => {
