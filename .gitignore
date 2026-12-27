@@ -38,3 +38,6 @@ tsconfig.tsbuildinfo
 
 # Cloudflare
 .wrangler
+/wrangler.json
+/wrangler.jsonc
+/wrangler.toml
