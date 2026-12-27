@@ -1,5 +1,22 @@
 # Washworks
 
+## Carpet orders and pricing
+
+The Carpet Cleaning workspace currently supports branch-specific rate rules by
+carpet category and cleaning method, per-carpet minimums, flat-rate treatments
+and handling charges, plus transport and minimum-order charges. Staff can
+register orders for existing or new customers, enter carpet dimensions in
+metres or feet, and review the calculated estimate before saving. Convex
+validates prices server-side and snapshots them on each order, so later rate
+changes do not alter existing quotes. Orders receive a `CPO-` number and every
+carpet receives its own `CAR-` tracking number.
+
+For an existing business, assign the new Carpet Cleaning permissions to the
+appropriate staff roles in Settings before those staff use the module.
+
+Quote approvals, QR label printing, inspections and the processing/pickup/
+delivery workflows are separate follow-on parts of the carpet module.
+
 ## Run with Docker
 
 The production image runs the TanStack Start server on Node.js and uses Nginx

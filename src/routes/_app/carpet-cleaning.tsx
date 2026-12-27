@@ -1,15 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Layers } from "lucide-react";
-import PlannedModule from "@/components/app/planned-module.tsx";
+import { z } from "zod";
+import RequirePermission from "@/components/app/require-permission.tsx";
+import CarpetCleaningPage from "./carpet-cleaning/-components/carpet-cleaning-page.tsx";
 
 export const Route = createFileRoute("/_app/carpet-cleaning")({
+  validateSearch: z.object({
+    tab: z.enum(["orders", "pricing"]).optional().catch(undefined),
+  }),
   head: () => ({ meta: [{ title: "Carpet Cleaning" }] }),
-  component: () => (
-    <PlannedModule
-      title="Carpet Cleaning"
-      icon={Layers}
-      summary="Every carpet tracked from pickup to delivery."
-      features={["Orders and QR tags", "Measurements and pricing", "Inspection photos", "Customer quote approval", "Processing stages", "Quality control"]}
-    />
-  ),
+  component: CarpetCleaningRoute,
 });
+
+function CarpetCleaningRoute() {
+  const { tab } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <RequirePermission anyOf={["carpets.view"]}>
+      <CarpetCleaningPage
+        tab={tab ?? "orders"}
+        onTabChange={(next) => void navigate({ search: { tab: next } })}
+      />
+    </RequirePermission>
+  );
+}

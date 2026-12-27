@@ -18,7 +18,9 @@ type AuditEntry = {
     | "washJob"
     | "washService"
     | "washBay"
-    | "washSettings";
+    | "washSettings"
+    | "carpetOrder"
+    | "carpetPricing";
   entityId: string;
   summary: string;
   changes?: Change[];

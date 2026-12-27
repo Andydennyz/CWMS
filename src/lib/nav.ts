@@ -30,7 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Overview", to: "/overview", icon: LayoutDashboard },
   { label: "Customers", to: "/customers", icon: Users, anyOf: ["customers.view"] },
   { label: "Car Wash", to: "/car-wash", icon: Car, anyOf: ["washes.view"] },
-  { label: "Carpet Cleaning", to: "/carpet-cleaning", icon: Layers, planned: true },
+  { label: "Carpet Cleaning", to: "/carpet-cleaning", icon: Layers, anyOf: ["carpets.view"] },
   { label: "POS & Billing", to: "/pos", icon: ReceiptText, planned: true },
   { label: "Inventory", to: "/inventory", icon: Package, planned: true },
   { label: "Logistics", to: "/logistics", icon: Truck, planned: true },

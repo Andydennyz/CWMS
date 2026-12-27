@@ -1,0 +1,73 @@
+import { paginationOptsValidator } from "convex/server";
+import { v } from "convex/values";
+import { query } from "../_generated/server";
+import { branchScope, requirePermission } from "../lib/access";
+
+export const list = query({
+  args: {
+    paginationOpts: paginationOptsValidator,
+    branchId: v.optional(v.id("branches")),
+  },
+  handler: async (ctx, args) => {
+    const staff = await requirePermission(ctx, "carpets.view");
+    const branchId = branchScope(staff, args.branchId);
+    const source = branchId
+      ? ctx.db
+          .query("carpetOrders")
+          .withIndex("by_branchId", (q) => q.eq("branchId", branchId))
+      : ctx.db.query("carpetOrders");
+    return await source.order("desc").paginate(args.paginationOpts);
+  },
+});
+
+export const get = query({
+  args: { orderId: v.id("carpetOrders") },
+  handler: async (ctx, args) => {
+    const staff = await requirePermission(ctx, "carpets.view");
+    const order = await ctx.db.get("carpetOrders", args.orderId);
+    if (!order) return null;
+    branchScope(staff, order.branchId);
+    const carpets = await ctx.db
+      .query("carpets")
+      .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+      .take(30);
+    return { order, carpets };
+  },
+});
+
+export const find = query({
+  args: { term: v.string() },
+  handler: async (ctx, args) => {
+    const staff = await requirePermission(ctx, "carpets.view");
+    const term = args.term.trim().toUpperCase();
+    if (term.length < 4 || term.length > 30) return null;
+    const carpetTag = /^CAR-?\d+$/i.test(term)
+      ? `CAR-${term.replace(/^CAR-?/i, "").padStart(5, "0")}`
+      : null;
+    const orderNumber = /^CPO-?\d+$/i.test(term)
+      ? `CPO-${term.replace(/^CPO-?/i, "").padStart(5, "0")}`
+      : null;
+    let order = orderNumber
+      ? await ctx.db
+          .query("carpetOrders")
+          .withIndex("by_number", (q) => q.eq("number", orderNumber))
+          .first()
+      : null;
+    if (!order && carpetTag) {
+      const carpet = await ctx.db
+        .query("carpets")
+        .withIndex("by_trackingNumber", (q) =>
+          q.eq("trackingNumber", carpetTag),
+        )
+        .first();
+      order = carpet ? await ctx.db.get("carpetOrders", carpet.orderId) : null;
+    }
+    if (!order) return null;
+    branchScope(staff, order.branchId);
+    const carpets = await ctx.db
+      .query("carpets")
+      .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+      .take(30);
+    return { order, carpets };
+  },
+});

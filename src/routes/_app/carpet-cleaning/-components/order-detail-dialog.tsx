@@ -1,0 +1,165 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog.tsx";
+import { Skeleton } from "@/components/ui/skeleton.tsx";
+import { api } from "@/convex/_generated/api.js";
+import type { Id } from "@/convex/_generated/dataModel";
+import { useAuthedQuery } from "@/hooks/use-authed-query.ts";
+import { useMoney } from "@/hooks/use-money.ts";
+
+export default function OrderDetailDialog({
+  orderId,
+  onClose,
+}: {
+  orderId: Id<"carpetOrders"> | undefined;
+  onClose: () => void;
+}) {
+  const result = useAuthedQuery(
+    api.carpet.queries.get,
+    orderId ? { orderId } : "skip",
+  );
+  const money = useMoney();
+
+  return (
+    <Dialog
+      open={orderId !== undefined}
+      onOpenChange={(open) => (open ? null : onClose())}
+    >
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
+        {result === undefined ? (
+          <Skeleton className="h-72" />
+        ) : result ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="font-heading">
+                <span className="font-mono">{result.order.number}</span>
+              </DialogTitle>
+              <p className="text-sm text-muted-foreground">
+                {result.order.customerName} · {result.order.customerPhone}
+              </p>
+            </DialogHeader>
+            <div className="grid gap-3 rounded-xl border p-4 text-sm sm:grid-cols-2">
+              <p>
+                <span className="text-muted-foreground">Pickup:</span>{" "}
+                {result.order.pickupLocation} · {result.order.pickupDate}
+              </p>
+              <p>
+                <span className="text-muted-foreground">Delivery:</span>{" "}
+                {result.order.deliveryLocation}
+              </p>
+              <p>
+                <span className="text-muted-foreground">
+                  Expected completion:
+                </span>{" "}
+                {result.order.expectedCompletionDate}
+              </p>
+              <p>
+                <span className="text-muted-foreground">Registered by:</span>{" "}
+                {result.order.createdByName}
+              </p>
+              {result.order.instructions ? (
+                <p className="sm:col-span-2">
+                  <span className="text-muted-foreground">Instructions:</span>{" "}
+                  {result.order.instructions}
+                </p>
+              ) : null}
+            </div>
+            <div className="space-y-3">
+              <h3 className="font-heading font-semibold">Tracked carpets</h3>
+              {result.carpets.map((carpet) => (
+                <div
+                  key={carpet._id}
+                  className="space-y-2 rounded-xl border bg-card p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium">{carpet.description}</p>
+                      <p className="font-mono text-sm text-primary">
+                        {carpet.trackingNumber}
+                      </p>
+                    </div>
+                    <p className="font-mono font-semibold">
+                      {money(carpet.totalCents)}
+                    </p>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {carpet.category} · {carpet.cleaningMethod} ·{" "}
+                    {carpet.length} × {carpet.width} {carpet.unit} (
+                    {carpet.areaSquareMeters.toFixed(2)} m²)
+                  </p>
+                  <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-muted-foreground">
+                    <span>
+                      Cleaning: {money(carpet.cleaningPriceCents)} at{" "}
+                      {money(carpet.rateCentsPerSquareMeter)}/m²
+                    </span>
+                    {carpet.extras.length ? (
+                      <span>
+                        {carpet.extras
+                          .map(
+                            (extra) =>
+                              `${extra.name}: ${money(extra.priceCents)}`,
+                          )
+                          .join(" · ")}
+                      </span>
+                    ) : null}
+                  </div>
+                  {carpet.condition ? (
+                    <p className="text-sm">Condition: {carpet.condition}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <div className="space-y-2 border-t pt-4 text-sm">
+              <div className="flex justify-between">
+                <span>Carpets and extras</span>
+                <span className="font-mono">
+                  {money(result.order.itemsSubtotalCents)}
+                </span>
+              </div>
+              {result.order.minimumOrderAdjustmentCents > 0 ? (
+                <div className="flex justify-between">
+                  <span>Minimum order adjustment</span>
+                  <span className="font-mono">
+                    {money(result.order.minimumOrderAdjustmentCents)}
+                  </span>
+                </div>
+              ) : null}
+              {result.order.transportFeeCents > 0 ? (
+                <div className="flex justify-between">
+                  <span>Transport</span>
+                  <span className="font-mono">
+                    {money(result.order.transportFeeCents)}
+                  </span>
+                </div>
+              ) : null}
+              {result.order.discountCents > 0 ? (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>
+                    Discount
+                    {result.order.discountReason
+                      ? ` · ${result.order.discountReason}`
+                      : ""}
+                  </span>
+                  <span className="font-mono">
+                    −{money(result.order.discountCents)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex justify-between border-t pt-2 font-semibold">
+                <span>Quotation total</span>
+                <span className="font-mono">
+                  {money(result.order.totalCents)}
+                </span>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">Order not found.</p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
