@@ -28,13 +28,33 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Overview", to: "/overview", icon: LayoutDashboard },
-  { label: "Customers", to: "/customers", icon: Users, anyOf: ["customers.view"] },
+  {
+    label: "Customers",
+    to: "/customers",
+    icon: Users,
+    anyOf: ["customers.view"],
+  },
   { label: "Car Wash", to: "/car-wash", icon: Car, anyOf: ["washes.view"] },
-  { label: "Carpet Cleaning", to: "/carpet-cleaning", icon: Layers, anyOf: ["carpets.view"] },
+  {
+    label: "Carpet Cleaning",
+    to: "/carpet-cleaning",
+    icon: Layers,
+    anyOf: ["carpets.view"],
+  },
   { label: "POS & Billing", to: "/pos", icon: ReceiptText, planned: true },
   { label: "Inventory", to: "/inventory", icon: Package, planned: true },
-  { label: "Logistics", to: "/logistics", icon: Truck, planned: true },
-  { label: "Employees", to: "/employees", icon: IdCard, anyOf: ["staff.view", "roles.manage"] },
+  {
+    label: "Logistics",
+    to: "/logistics",
+    icon: Truck,
+    anyOf: ["carpets.dispatch", "carpets.drive"],
+  },
+  {
+    label: "Employees",
+    to: "/employees",
+    icon: IdCard,
+    anyOf: ["staff.view", "roles.manage"],
+  },
   { label: "Finance", to: "/finance", icon: Wallet, planned: true },
   { label: "Reports", to: "/reports", icon: ChartColumn, planned: true },
   { label: "Notifications", to: "/notifications", icon: Bell, planned: true },

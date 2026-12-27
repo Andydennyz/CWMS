@@ -31,4 +31,33 @@ http.route({
   }),
 });
 
+http.route({
+  path: "/carpet-delivery-proof",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return new Response("Sign in required", { status: 401 });
+    const proofId = new URL(request.url).searchParams.get("proofId");
+    if (!proofId) return new Response("Photo not found", { status: 404 });
+
+    const proof = await ctx.runQuery(
+      internal.carpet.deliveryPhotos.authorizeProof,
+      {
+        proofId: proofId as Id<"carpetDeliveryProofs">,
+        tokenIdentifier: identity.tokenIdentifier,
+      },
+    );
+    if (!proof) return new Response("Photo not found", { status: 404 });
+    const image = await ctx.storage.get(proof.storageId);
+    if (!image) return new Response("Photo not found", { status: 404 });
+    return new Response(image, {
+      headers: {
+        "Cache-Control": "private, no-store",
+        "Content-Type": proof.contentType,
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }),
+});
+
 export default http;

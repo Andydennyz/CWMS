@@ -20,6 +20,7 @@ type AuditEntry = {
     | "washBay"
     | "washSettings"
     | "carpetOrder"
+    | "carpetDelivery"
     | "carpetPricing";
   entityId: string;
   summary: string;
@@ -27,7 +28,11 @@ type AuditEntry = {
   branchId?: Id<"branches">;
 };
 
-export async function logAudit(ctx: MutationCtx, staff: Staff, entry: AuditEntry) {
+export async function logAudit(
+  ctx: MutationCtx,
+  staff: Staff,
+  entry: AuditEntry,
+) {
   await ctx.db.insert("auditLogs", {
     ...entry,
     actorUserId: staff.user._id,

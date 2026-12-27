@@ -11,6 +11,9 @@
 import type * as admin_audit from "../admin/audit.js";
 import type * as admin_branches from "../admin/branches.js";
 import type * as admin_settings from "../admin/settings.js";
+import type * as carpet_delivery from "../carpet/delivery.js";
+import type * as carpet_deliveryPhotos from "../carpet/deliveryPhotos.js";
+import type * as carpet_fleet from "../carpet/fleet.js";
 import type * as carpet_orders from "../carpet/orders.js";
 import type * as carpet_photos from "../carpet/photos.js";
 import type * as carpet_queries from "../carpet/queries.js";
@@ -32,6 +35,7 @@ import type * as payments from "../payments.js";
 import type * as schema_audit from "../schema/audit.js";
 import type * as schema_carWash from "../schema/carWash.js";
 import type * as schema_carpet from "../schema/carpet.js";
+import type * as schema_carpetDelivery from "../schema/carpetDelivery.js";
 import type * as schema_carpetWorkflow from "../schema/carpetWorkflow.js";
 import type * as schema_core from "../schema/core.js";
 import type * as schema_customers from "../schema/customers.js";
@@ -65,6 +69,9 @@ declare const fullApi: ApiFromModules<{
   "admin/audit": typeof admin_audit;
   "admin/branches": typeof admin_branches;
   "admin/settings": typeof admin_settings;
+  "carpet/delivery": typeof carpet_delivery;
+  "carpet/deliveryPhotos": typeof carpet_deliveryPhotos;
+  "carpet/fleet": typeof carpet_fleet;
   "carpet/orders": typeof carpet_orders;
   "carpet/photos": typeof carpet_photos;
   "carpet/queries": typeof carpet_queries;
@@ -86,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   "schema/audit": typeof schema_audit;
   "schema/carWash": typeof schema_carWash;
   "schema/carpet": typeof schema_carpet;
+  "schema/carpetDelivery": typeof schema_carpetDelivery;
   "schema/carpetWorkflow": typeof schema_carpetWorkflow;
   "schema/core": typeof schema_core;
   "schema/customers": typeof schema_customers;

@@ -18,9 +18,11 @@ import { Route as AppLogisticsRouteImport } from './routes/_app/logistics'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppPosRouteImport } from './routes/_app/pos'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
+import { Route as ApiCarpetDeliveryProofsRouteImport } from './routes/api/carpet-delivery-proofs'
 import { Route as ApiCarpetPhotosRouteImport } from './routes/api/carpet-photos'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthSignInRouteImport } from './routes/auth/sign-in'
+import { Route as CarpetDeliveryTokenRouteImport } from './routes/carpet-delivery.$token'
 import { Route as CarpetQuoteTokenRouteImport } from './routes/carpet-quote.$token'
 import { Route as ReceiptJobIdRouteImport } from './routes/receipt.$jobId'
 import { Route as AppCarWashIndexRouteImport } from './routes/_app/car-wash/index'
@@ -76,6 +78,11 @@ const AppReportsRoute = AppReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiCarpetDeliveryProofsRoute = ApiCarpetDeliveryProofsRouteImport.update({
+  id: '/api/carpet-delivery-proofs',
+  path: '/api/carpet-delivery-proofs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCarpetPhotosRoute = ApiCarpetPhotosRouteImport.update({
   id: '/api/carpet-photos',
   path: '/api/carpet-photos',
@@ -89,6 +96,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
 const AuthSignInRoute = AuthSignInRouteImport.update({
   id: '/auth/sign-in',
   path: '/auth/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CarpetDeliveryTokenRoute = CarpetDeliveryTokenRouteImport.update({
+  id: '/carpet-delivery/$token',
+  path: '/carpet-delivery/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CarpetQuoteTokenRoute = CarpetQuoteTokenRouteImport.update({
@@ -151,9 +163,11 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AppNotificationsRoute
   '/pos': typeof AppPosRoute
   '/reports': typeof AppReportsRoute
+  '/api/carpet-delivery-proofs': typeof ApiCarpetDeliveryProofsRoute
   '/api/carpet-photos': typeof ApiCarpetPhotosRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/sign-in': typeof AuthSignInRoute
+  '/carpet-delivery/$token': typeof CarpetDeliveryTokenRoute
   '/carpet-quote/$token': typeof CarpetQuoteTokenRoute
   '/receipt/$jobId': typeof ReceiptJobIdRoute
   '/car-wash/$jobId': typeof AppCarWashJobIdRoute
@@ -174,9 +188,11 @@ export interface FileRoutesByTo {
   '/notifications': typeof AppNotificationsRoute
   '/pos': typeof AppPosRoute
   '/reports': typeof AppReportsRoute
+  '/api/carpet-delivery-proofs': typeof ApiCarpetDeliveryProofsRoute
   '/api/carpet-photos': typeof ApiCarpetPhotosRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/sign-in': typeof AuthSignInRoute
+  '/carpet-delivery/$token': typeof CarpetDeliveryTokenRoute
   '/carpet-quote/$token': typeof CarpetQuoteTokenRoute
   '/receipt/$jobId': typeof ReceiptJobIdRoute
   '/car-wash/$jobId': typeof AppCarWashJobIdRoute
@@ -199,9 +215,11 @@ export interface FileRoutesById {
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/pos': typeof AppPosRoute
   '/_app/reports': typeof AppReportsRoute
+  '/api/carpet-delivery-proofs': typeof ApiCarpetDeliveryProofsRoute
   '/api/carpet-photos': typeof ApiCarpetPhotosRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/sign-in': typeof AuthSignInRoute
+  '/carpet-delivery/$token': typeof CarpetDeliveryTokenRoute
   '/carpet-quote/$token': typeof CarpetQuoteTokenRoute
   '/receipt/$jobId': typeof ReceiptJobIdRoute
   '/_app/car-wash/$jobId': typeof AppCarWashJobIdRoute
@@ -224,9 +242,11 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/pos'
     | '/reports'
+    | '/api/carpet-delivery-proofs'
     | '/api/carpet-photos'
     | '/auth/callback'
     | '/auth/sign-in'
+    | '/carpet-delivery/$token'
     | '/carpet-quote/$token'
     | '/receipt/$jobId'
     | '/car-wash/$jobId'
@@ -247,9 +267,11 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/pos'
     | '/reports'
+    | '/api/carpet-delivery-proofs'
     | '/api/carpet-photos'
     | '/auth/callback'
     | '/auth/sign-in'
+    | '/carpet-delivery/$token'
     | '/carpet-quote/$token'
     | '/receipt/$jobId'
     | '/car-wash/$jobId'
@@ -271,9 +293,11 @@ export interface FileRouteTypes {
     | '/_app/notifications'
     | '/_app/pos'
     | '/_app/reports'
+    | '/api/carpet-delivery-proofs'
     | '/api/carpet-photos'
     | '/auth/callback'
     | '/auth/sign-in'
+    | '/carpet-delivery/$token'
     | '/carpet-quote/$token'
     | '/receipt/$jobId'
     | '/_app/car-wash/$jobId'
@@ -289,9 +313,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  ApiCarpetDeliveryProofsRoute: typeof ApiCarpetDeliveryProofsRoute
   ApiCarpetPhotosRoute: typeof ApiCarpetPhotosRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthSignInRoute: typeof AuthSignInRoute
+  CarpetDeliveryTokenRoute: typeof CarpetDeliveryTokenRoute
   CarpetQuoteTokenRoute: typeof CarpetQuoteTokenRoute
   ReceiptJobIdRoute: typeof ReceiptJobIdRoute
 }
@@ -361,6 +387,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReportsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/carpet-delivery-proofs': {
+      id: '/api/carpet-delivery-proofs'
+      path: '/api/carpet-delivery-proofs'
+      fullPath: '/api/carpet-delivery-proofs'
+      preLoaderRoute: typeof ApiCarpetDeliveryProofsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/carpet-photos': {
       id: '/api/carpet-photos'
       path: '/api/carpet-photos'
@@ -380,6 +413,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/sign-in'
       fullPath: '/auth/sign-in'
       preLoaderRoute: typeof AuthSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/carpet-delivery/$token': {
+      id: '/carpet-delivery/$token'
+      path: '/carpet-delivery/$token'
+      fullPath: '/carpet-delivery/$token'
+      preLoaderRoute: typeof CarpetDeliveryTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/carpet-quote/$token': {
@@ -496,9 +536,11 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  ApiCarpetDeliveryProofsRoute: ApiCarpetDeliveryProofsRoute,
   ApiCarpetPhotosRoute: ApiCarpetPhotosRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthSignInRoute: AuthSignInRoute,
+  CarpetDeliveryTokenRoute: CarpetDeliveryTokenRoute,
   CarpetQuoteTokenRoute: CarpetQuoteTokenRoute,
   ReceiptJobIdRoute: ReceiptJobIdRoute,
 }

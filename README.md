@@ -27,11 +27,26 @@ route, so signed-in staff must have carpet-view access for that branch.
 Staff with quote permissions can create a seven-day, single-use customer
 approval link and share it manually. Customers can approve or decline without
 creating an account; outbound email and SMS delivery are not configured.
-Pickup/delivery dispatch and customer delivery confirmation remain future work.
+
+The Logistics workspace has a branch dispatch board for route runs, driver and
+business-fleet assignment, and a mobile-friendly driver view. Drivers record
+pickup counts and must attach at least one private photo before completing a
+pickup. Vehicle maintenance and service records are retained per fleet
+vehicle. Delivery stops can only be scheduled and completed when all tracked
+carpets have passed quality control.
+
+Completing a pickup or delivery records the driver's action only and creates a
+seven-day customer confirmation link that staff or the driver must share
+manually. Customers can confirm the pickup handoff or delivery receipt, or
+report an issue, without signing in. The linked receipt can be printed. A
+manager can close an unconfirmed stop only with a reason; the override is
+written to the audit log. No SMS, OTP, email delivery, GPS tracking, or route
+optimization is configured.
 
 For an existing business, assign the new `carpets.process`, `carpets.inspect`,
-`carpets.quotes` and `carpets.configure` permissions to the appropriate limited
-staff roles in Settings.
+`carpets.quotes`, `carpets.configure`, `carpets.dispatch`, `carpets.drive` and
+`carpets.deliveryOverride` permissions to the appropriate limited staff roles
+in Settings. Assign drivers the `carpets.drive` permission and a branch.
 
 ## Run with Docker
 

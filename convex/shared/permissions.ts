@@ -79,6 +79,21 @@ export const PERMISSIONS = [
     label: "Create customer quote approval links",
   },
   {
+    key: "carpets.dispatch",
+    group: "Carpet cleaning",
+    label: "Manage carpet dispatch, drivers and fleet",
+  },
+  {
+    key: "carpets.drive",
+    group: "Carpet cleaning",
+    label: "Complete assigned carpet pickup and delivery stops",
+  },
+  {
+    key: "carpets.deliveryOverride",
+    group: "Carpet cleaning",
+    label: "Override missing customer delivery confirmation",
+  },
+  {
     key: "commissions.view",
     group: "Car wash",
     label: "View everyone's performance and commission",
@@ -187,6 +202,8 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "carpets.process",
       "carpets.inspect",
       "carpets.quotes",
+      "carpets.dispatch",
+      "carpets.deliveryOverride",
       "commissions.view",
       "payments.record",
       "payments.credit",
@@ -257,6 +274,8 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "carpets.process",
       "carpets.inspect",
       "carpets.quotes",
+      "carpets.dispatch",
+      "carpets.deliveryOverride",
     ],
   },
   {
@@ -270,7 +289,12 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "carpets.inspect",
     ],
   },
-  { key: "driver", name: "Driver", fullAccess: false, permissions: [] },
+  {
+    key: "driver",
+    name: "Driver",
+    fullAccess: false,
+    permissions: ["carpets.drive"],
+  },
   {
     key: "inventory_manager",
     name: "Inventory Manager",
