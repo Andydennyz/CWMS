@@ -18,8 +18,10 @@ import { Route as AppLogisticsRouteImport } from './routes/_app/logistics'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppPosRouteImport } from './routes/_app/pos'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
+import { Route as ApiCarpetPhotosRouteImport } from './routes/api/carpet-photos'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthSignInRouteImport } from './routes/auth/sign-in'
+import { Route as CarpetQuoteTokenRouteImport } from './routes/carpet-quote.$token'
 import { Route as ReceiptJobIdRouteImport } from './routes/receipt.$jobId'
 import { Route as AppCarWashIndexRouteImport } from './routes/_app/car-wash/index'
 import { Route as AppCarWashJobIdRouteImport } from './routes/_app/car-wash/$jobId'
@@ -74,6 +76,11 @@ const AppReportsRoute = AppReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiCarpetPhotosRoute = ApiCarpetPhotosRouteImport.update({
+  id: '/api/carpet-photos',
+  path: '/api/carpet-photos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
@@ -82,6 +89,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
 const AuthSignInRoute = AuthSignInRouteImport.update({
   id: '/auth/sign-in',
   path: '/auth/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CarpetQuoteTokenRoute = CarpetQuoteTokenRouteImport.update({
+  id: '/carpet-quote/$token',
+  path: '/carpet-quote/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReceiptJobIdRoute = ReceiptJobIdRouteImport.update({
@@ -139,8 +151,10 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AppNotificationsRoute
   '/pos': typeof AppPosRoute
   '/reports': typeof AppReportsRoute
+  '/api/carpet-photos': typeof ApiCarpetPhotosRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/sign-in': typeof AuthSignInRoute
+  '/carpet-quote/$token': typeof CarpetQuoteTokenRoute
   '/receipt/$jobId': typeof ReceiptJobIdRoute
   '/car-wash/$jobId': typeof AppCarWashJobIdRoute
   '/car-wash/check-in': typeof AppCarWashCheckInRoute
@@ -160,8 +174,10 @@ export interface FileRoutesByTo {
   '/notifications': typeof AppNotificationsRoute
   '/pos': typeof AppPosRoute
   '/reports': typeof AppReportsRoute
+  '/api/carpet-photos': typeof ApiCarpetPhotosRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/sign-in': typeof AuthSignInRoute
+  '/carpet-quote/$token': typeof CarpetQuoteTokenRoute
   '/receipt/$jobId': typeof ReceiptJobIdRoute
   '/car-wash/$jobId': typeof AppCarWashJobIdRoute
   '/car-wash/check-in': typeof AppCarWashCheckInRoute
@@ -183,8 +199,10 @@ export interface FileRoutesById {
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/pos': typeof AppPosRoute
   '/_app/reports': typeof AppReportsRoute
+  '/api/carpet-photos': typeof ApiCarpetPhotosRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/sign-in': typeof AuthSignInRoute
+  '/carpet-quote/$token': typeof CarpetQuoteTokenRoute
   '/receipt/$jobId': typeof ReceiptJobIdRoute
   '/_app/car-wash/$jobId': typeof AppCarWashJobIdRoute
   '/_app/car-wash/check-in': typeof AppCarWashCheckInRoute
@@ -206,8 +224,10 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/pos'
     | '/reports'
+    | '/api/carpet-photos'
     | '/auth/callback'
     | '/auth/sign-in'
+    | '/carpet-quote/$token'
     | '/receipt/$jobId'
     | '/car-wash/$jobId'
     | '/car-wash/check-in'
@@ -227,8 +247,10 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/pos'
     | '/reports'
+    | '/api/carpet-photos'
     | '/auth/callback'
     | '/auth/sign-in'
+    | '/carpet-quote/$token'
     | '/receipt/$jobId'
     | '/car-wash/$jobId'
     | '/car-wash/check-in'
@@ -249,8 +271,10 @@ export interface FileRouteTypes {
     | '/_app/notifications'
     | '/_app/pos'
     | '/_app/reports'
+    | '/api/carpet-photos'
     | '/auth/callback'
     | '/auth/sign-in'
+    | '/carpet-quote/$token'
     | '/receipt/$jobId'
     | '/_app/car-wash/$jobId'
     | '/_app/car-wash/check-in'
@@ -265,8 +289,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  ApiCarpetPhotosRoute: typeof ApiCarpetPhotosRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthSignInRoute: typeof AuthSignInRoute
+  CarpetQuoteTokenRoute: typeof CarpetQuoteTokenRoute
   ReceiptJobIdRoute: typeof ReceiptJobIdRoute
 }
 
@@ -335,6 +361,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReportsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/carpet-photos': {
+      id: '/api/carpet-photos'
+      path: '/api/carpet-photos'
+      fullPath: '/api/carpet-photos'
+      preLoaderRoute: typeof ApiCarpetPhotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/auth/callback'
@@ -347,6 +380,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/sign-in'
       fullPath: '/auth/sign-in'
       preLoaderRoute: typeof AuthSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/carpet-quote/$token': {
+      id: '/carpet-quote/$token'
+      path: '/carpet-quote/$token'
+      fullPath: '/carpet-quote/$token'
+      preLoaderRoute: typeof CarpetQuoteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/receipt/$jobId': {
@@ -456,8 +496,10 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  ApiCarpetPhotosRoute: ApiCarpetPhotosRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthSignInRoute: AuthSignInRoute,
+  CarpetQuoteTokenRoute: CarpetQuoteTokenRoute,
   ReceiptJobIdRoute: ReceiptJobIdRoute,
 }
 export const routeTree = rootRouteImport

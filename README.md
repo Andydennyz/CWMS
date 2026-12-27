@@ -16,8 +16,22 @@ appropriate staff roles in Settings before those staff use the module.
 
 Each carpet can be printed as a QR label from its order details. Scanning the
 label opens the order's tracking lookup in the signed-in carpet workspace.
-Quote approvals, inspections and the processing/pickup/delivery workflows are
-separate follow-on parts of the carpet module.
+
+The Processing tab supports branch-configurable stages, per-carpet stage
+history, before/after photo uploads, and recorded quality checks for
+cleanliness, stains, dryness, odor and edges. A failed check requires a note and
+returns the carpet to an earlier stage; passing all checks moves it to Ready.
+Inspection photos are stored in Convex and served through an access-checked
+route, so signed-in staff must have carpet-view access for that branch.
+
+Staff with quote permissions can create a seven-day, single-use customer
+approval link and share it manually. Customers can approve or decline without
+creating an account; outbound email and SMS delivery are not configured.
+Pickup/delivery dispatch and customer delivery confirmation remain future work.
+
+For an existing business, assign the new `carpets.process`, `carpets.inspect`,
+`carpets.quotes` and `carpets.configure` permissions to the appropriate limited
+staff roles in Settings.
 
 ## Run with Docker
 

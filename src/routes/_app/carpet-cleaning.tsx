@@ -5,7 +5,10 @@ import CarpetCleaningPage from "./carpet-cleaning/-components/carpet-cleaning-pa
 
 export const Route = createFileRoute("/_app/carpet-cleaning")({
   validateSearch: z.object({
-    tab: z.enum(["orders", "pricing"]).optional().catch(undefined),
+    tab: z
+      .enum(["orders", "processing", "pricing", "workflow"])
+      .optional()
+      .catch(undefined),
     tag: z.string().trim().min(4).max(30).optional().catch(undefined),
   }),
   head: () => ({ meta: [{ title: "Carpet Cleaning" }] }),

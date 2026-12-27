@@ -7,6 +7,7 @@ import { registerCustomer } from "../lib/customers";
 import { nextNumber } from "../lib/counters";
 import { fail, optionalText, requireText } from "../lib/errors";
 import { areaInSquareMeters, cleaningPriceCents } from "../shared/carpet";
+import { DEFAULT_CARPET_STAGES } from "../shared/carpetWorkflow";
 import { isDay } from "../shared/time";
 
 const customerChoice = v.union(
@@ -103,6 +104,11 @@ export const create = mutation({
       .query("carpetSettings")
       .withIndex("by_branchId", (q) => q.eq("branchId", args.branchId))
       .unique();
+    const workflowSettings = await ctx.db
+      .query("carpetWorkflowSettings")
+      .withIndex("by_branchId", (q) => q.eq("branchId", args.branchId))
+      .unique();
+    const firstStage = workflowSettings?.stages[0] ?? DEFAULT_CARPET_STAGES[0];
     const prepared = await Promise.all(
       args.carpets.map(async (input) => {
         const description = requireText(
@@ -258,13 +264,14 @@ export const create = mutation({
       discountReason,
       totalCents,
       status: "registered",
+      quoteStatus: "not_shared",
       createdAt,
       createdByName: staff.employee.fullName,
     });
 
     for (const item of prepared) {
       const trackingNumber = await nextNumber(ctx, "CAR");
-      await ctx.db.insert("carpets", {
+      const carpetId = await ctx.db.insert("carpets", {
         trackingNumber,
         orderId,
         branchId: args.branchId,
@@ -286,7 +293,21 @@ export const create = mutation({
         extras: item.extras,
         totalCents: item.totalCents,
         status: "registered",
+        stageKey: firstStage.key,
+        stageName: firstStage.name,
         createdAt,
+      });
+      await ctx.db.insert("carpetStageHistory", {
+        carpetId,
+        orderId,
+        branchId: args.branchId,
+        toStageKey: firstStage.key,
+        toStageName: firstStage.name,
+        note: "Carpet received with order",
+        changedAt: createdAt,
+        changedByUserId: staff.user._id,
+        changedByEmployeeId: staff.employee._id,
+        changedByName: staff.employee.fullName,
       });
     }
     await logAudit(ctx, staff, {

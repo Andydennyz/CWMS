@@ -1,28 +1,115 @@
 export const PERMISSIONS = [
   { key: "dashboard.view", group: "Overview", label: "View the dashboard" },
   { key: "customers.view", group: "Customers", label: "View customers" },
-  { key: "customers.manage", group: "Customers", label: "Add and edit customers" },
-  { key: "customers.export", group: "Customers", label: "Export the customer list" },
+  {
+    key: "customers.manage",
+    group: "Customers",
+    label: "Add and edit customers",
+  },
+  {
+    key: "customers.export",
+    group: "Customers",
+    label: "Export the customer list",
+  },
   { key: "staff.view", group: "Employees", label: "View employees" },
-  { key: "staff.manage", group: "Employees", label: "Invite, edit and suspend employees" },
-  { key: "washes.view", group: "Car wash", label: "View the car wash queue and history" },
-  { key: "washes.operate", group: "Car wash", label: "Check in vehicles and manage jobs" },
-  { key: "washes.perform", group: "Car wash", label: "Be assigned as attendant and update own jobs" },
-  { key: "washes.inspect", group: "Car wash", label: "Pass or fail quality inspection" },
+  {
+    key: "staff.manage",
+    group: "Employees",
+    label: "Invite, edit and suspend employees",
+  },
+  {
+    key: "washes.view",
+    group: "Car wash",
+    label: "View the car wash queue and history",
+  },
+  {
+    key: "washes.operate",
+    group: "Car wash",
+    label: "Check in vehicles and manage jobs",
+  },
+  {
+    key: "washes.perform",
+    group: "Car wash",
+    label: "Be assigned as attendant and update own jobs",
+  },
+  {
+    key: "washes.inspect",
+    group: "Car wash",
+    label: "Pass or fail quality inspection",
+  },
   { key: "washes.bays", group: "Car wash", label: "Manage washing bays" },
-  { key: "washes.configure", group: "Car wash", label: "Change services, prices, stages and commission" },
-  { key: "carpets.view", group: "Carpet cleaning", label: "View carpet orders and pricing" },
-  { key: "carpets.manage", group: "Carpet cleaning", label: "Register carpet orders" },
-  { key: "carpets.configure", group: "Carpet cleaning", label: "Change carpet pricing and charges" },
-  { key: "carpets.discount", group: "Carpet cleaning", label: "Apply discounts to carpet orders" },
-  { key: "commissions.view", group: "Car wash", label: "View everyone's performance and commission" },
-  { key: "payments.record", group: "Payments", label: "Take payments and release vehicles" },
-  { key: "payments.credit", group: "Payments", label: "Give discounts and release on credit" },
-  { key: "payments.reverse", group: "Payments", label: "Reverse posted payments" },
+  {
+    key: "washes.configure",
+    group: "Car wash",
+    label: "Change services, prices, stages and commission",
+  },
+  {
+    key: "carpets.view",
+    group: "Carpet cleaning",
+    label: "View carpet orders and pricing",
+  },
+  {
+    key: "carpets.manage",
+    group: "Carpet cleaning",
+    label: "Register carpet orders",
+  },
+  {
+    key: "carpets.configure",
+    group: "Carpet cleaning",
+    label: "Change carpet pricing and charges",
+  },
+  {
+    key: "carpets.discount",
+    group: "Carpet cleaning",
+    label: "Apply discounts to carpet orders",
+  },
+  {
+    key: "carpets.process",
+    group: "Carpet cleaning",
+    label: "Move carpets through processing stages",
+  },
+  {
+    key: "carpets.inspect",
+    group: "Carpet cleaning",
+    label: "Upload inspection photos and record quality checks",
+  },
+  {
+    key: "carpets.quotes",
+    group: "Carpet cleaning",
+    label: "Create customer quote approval links",
+  },
+  {
+    key: "commissions.view",
+    group: "Car wash",
+    label: "View everyone's performance and commission",
+  },
+  {
+    key: "payments.record",
+    group: "Payments",
+    label: "Take payments and release vehicles",
+  },
+  {
+    key: "payments.credit",
+    group: "Payments",
+    label: "Give discounts and release on credit",
+  },
+  {
+    key: "payments.reverse",
+    group: "Payments",
+    label: "Reverse posted payments",
+  },
   { key: "branches.all", group: "Branches", label: "Work across all branches" },
   { key: "branches.manage", group: "Branches", label: "Add and edit branches" },
-  { key: "settings.manage", group: "Administration", label: "Change business settings" },
-  { key: "roles.manage", group: "Administration", label: "Edit roles and permissions" },
+  {
+    key: "settings.manage",
+    group: "Administration",
+    label: "Change business settings",
+  },
+  {
+    key: "roles.manage",
+    group: "Administration",
+    label: "Edit roles and permissions",
+  },
   { key: "audit.view", group: "Administration", label: "View the audit log" },
 ] as const;
 
@@ -39,7 +126,9 @@ export function effectivePermissions(role: {
   fullAccess: boolean;
   permissions: string[];
 }): Permission[] {
-  return role.fullAccess ? ALL_PERMISSIONS : role.permissions.filter(isPermission);
+  return role.fullAccess
+    ? ALL_PERMISSIONS
+    : role.permissions.filter(isPermission);
 }
 
 /** Nobody may hand out, or take over, more access than they hold themselves. */
@@ -57,8 +146,18 @@ type DefaultRole = {
 const CUSTOMER_DESK: Permission[] = ["customers.view", "customers.manage"];
 
 export const DEFAULT_ROLES: DefaultRole[] = [
-  { key: "super_admin", name: "Super Administrator", fullAccess: true, permissions: [] },
-  { key: "business_owner", name: "Business Owner", fullAccess: true, permissions: [] },
+  {
+    key: "super_admin",
+    name: "Super Administrator",
+    fullAccess: true,
+    permissions: [],
+  },
+  {
+    key: "business_owner",
+    name: "Business Owner",
+    fullAccess: true,
+    permissions: [],
+  },
   {
     key: "general_manager",
     name: "General Manager",
@@ -85,6 +184,9 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "carpets.manage",
       "carpets.configure",
       "carpets.discount",
+      "carpets.process",
+      "carpets.inspect",
+      "carpets.quotes",
       "commissions.view",
       "payments.record",
       "payments.credit",
@@ -111,7 +213,15 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     key: "cashier",
     name: "Cashier",
     fullAccess: false,
-    permissions: [...CUSTOMER_DESK, "washes.view", "washes.operate", "carpets.view", "carpets.manage", "payments.record"],
+    permissions: [
+      ...CUSTOMER_DESK,
+      "washes.view",
+      "washes.operate",
+      "carpets.view",
+      "carpets.manage",
+      "carpets.quotes",
+      "payments.record",
+    ],
   },
   {
     key: "wash_supervisor",
@@ -144,16 +254,29 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "carpets.manage",
       "carpets.configure",
       "carpets.discount",
+      "carpets.process",
+      "carpets.inspect",
+      "carpets.quotes",
     ],
   },
   {
     key: "carpet_technician",
     name: "Carpet Cleaning Technician",
     fullAccess: false,
-    permissions: ["customers.view", "carpets.view"],
+    permissions: [
+      "customers.view",
+      "carpets.view",
+      "carpets.process",
+      "carpets.inspect",
+    ],
   },
   { key: "driver", name: "Driver", fullAccess: false, permissions: [] },
-  { key: "inventory_manager", name: "Inventory Manager", fullAccess: false, permissions: [] },
+  {
+    key: "inventory_manager",
+    name: "Inventory Manager",
+    fullAccess: false,
+    permissions: [],
+  },
   {
     key: "customer_support",
     name: "Customer Support",

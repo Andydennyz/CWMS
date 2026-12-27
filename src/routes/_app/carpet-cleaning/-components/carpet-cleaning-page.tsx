@@ -4,6 +4,8 @@ import OrderDetailDialog from "./order-detail-dialog.tsx";
 import OrderForm from "./order-form.tsx";
 import OrdersPanel from "./orders-panel.tsx";
 import PricingPanel from "./pricing-panel.tsx";
+import ProcessingPanel from "./processing-panel.tsx";
+import WorkflowSettingsPanel from "./workflow-settings-panel.tsx";
 import { useWorkspace } from "@/components/app/workspace-context.ts";
 import PageHeader from "@/components/page-header.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -26,9 +28,9 @@ export default function CarpetCleaningPage({
   initialTag,
   onTabChange,
 }: {
-  tab: "orders" | "pricing";
+  tab: "orders" | "processing" | "pricing" | "workflow";
   initialTag?: string;
-  onTabChange: (tab: "orders" | "pricing") => void;
+  onTabChange: (tab: "orders" | "processing" | "pricing" | "workflow") => void;
 }) {
   const { branches, branchId, employee, can } = useWorkspace();
   const [creating, setCreating] = useState(false);
@@ -39,8 +41,20 @@ export default function CarpetCleaningPage({
   const canConfigure = can("carpets.configure");
   const tabs = [
     { value: "orders" as const, label: "Orders", icon: ReceiptText },
+    ...(can("carpets.process") || can("carpets.inspect")
+      ? [{ value: "processing" as const, label: "Processing", icon: Settings2 }]
+      : []),
     ...(canConfigure
       ? [{ value: "pricing" as const, label: "Pricing", icon: Settings2 }]
+      : []),
+    ...(canConfigure
+      ? [
+          {
+            value: "workflow" as const,
+            label: "Workflow setup",
+            icon: Settings2,
+          },
+        ]
       : []),
   ];
   const currentTab = tabs.some((item) => item.value === tab) ? tab : "orders";
@@ -86,6 +100,11 @@ export default function CarpetCleaningPage({
             onSelectOrder={setSelectedOrderId}
           />
         </TabsContent>
+        {can("carpets.process") || can("carpets.inspect") ? (
+          <TabsContent value="processing" className="pt-3">
+            <ProcessingPanel branchId={orderBranchId} />
+          </TabsContent>
+        ) : null}
         {canConfigure ? (
           <TabsContent value="pricing" className="pt-3">
             {pricingBranchId ? (
@@ -93,6 +112,20 @@ export default function CarpetCleaningPage({
             ) : (
               <p className="rounded-xl border p-5 text-sm text-muted-foreground">
                 Add an active branch before configuring carpet prices.
+              </p>
+            )}
+          </TabsContent>
+        ) : null}
+        {canConfigure ? (
+          <TabsContent value="workflow" className="pt-3">
+            {pricingBranchId ? (
+              <WorkflowSettingsPanel
+                key={pricingBranchId}
+                branchId={pricingBranchId}
+              />
+            ) : (
+              <p className="rounded-xl border p-5 text-sm text-muted-foreground">
+                Add an active branch before configuring carpet processing.
               </p>
             )}
           </TabsContent>

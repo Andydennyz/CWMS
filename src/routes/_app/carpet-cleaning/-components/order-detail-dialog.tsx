@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { Printer } from "lucide-react";
+import { useMutation } from "convex/react";
+import { toast } from "sonner";
+import { Copy, Printer } from "lucide-react";
+import { useWorkspace } from "@/components/app/workspace-context.ts";
 import { Button } from "@/components/ui/button.tsx";
 import {
   Dialog,
@@ -8,10 +11,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
+import { Input } from "@/components/ui/input.tsx";
 import { api } from "@/convex/_generated/api.js";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAuthedQuery } from "@/hooks/use-authed-query.ts";
 import { useMoney } from "@/hooks/use-money.ts";
+import { errorMessage } from "@/lib/errors.ts";
 import CarpetTagPrintDialog from "./carpet-tag-print-dialog.tsx";
 
 export default function OrderDetailDialog({
@@ -22,11 +27,51 @@ export default function OrderDetailDialog({
   onClose: () => void;
 }) {
   const [printingTags, setPrintingTags] = useState(false);
+  const [issuedLink, setIssuedLink] = useState<{
+    orderId: Id<"carpetOrders">;
+    url: string;
+    expiresAt: number;
+  }>();
+  const { can } = useWorkspace();
+  const issueQuoteLink = useMutation(api.carpet.quotes.issueLink);
   const result = useAuthedQuery(
     api.carpet.queries.get,
     orderId ? { orderId } : "skip",
   );
+  const workflow = useAuthedQuery(
+    api.carpet.workflow.configuration,
+    result ? { branchId: result.order.branchId } : "skip",
+  );
   const money = useMoney();
+  const activeIssuedLink =
+    issuedLink?.orderId === orderId ? issuedLink : undefined;
+
+  async function createQuoteLink() {
+    if (!result) return;
+    try {
+      const { token, expiresAt } = await issueQuoteLink({
+        orderId: result.order._id,
+      });
+      setIssuedLink({
+        orderId: result.order._id,
+        url: new URL(`/carpet-quote/${token}`, window.location.origin).href,
+        expiresAt,
+      });
+      toast.success("Quote approval link created");
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not create the approval link"));
+    }
+  }
+
+  async function copyQuoteLink() {
+    if (!activeIssuedLink) return;
+    try {
+      await navigator.clipboard.writeText(activeIssuedLink.url);
+      toast.success("Approval link copied");
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not copy the approval link"));
+    }
+  }
 
   const orderDialog = (
     <Dialog
@@ -106,6 +151,14 @@ export default function OrderDetailDialog({
                     {carpet.length} × {carpet.width} {carpet.unit} (
                     {carpet.areaSquareMeters.toFixed(2)} m²)
                   </p>
+                  <p className="text-sm text-muted-foreground">
+                    Current stage:{" "}
+                    {workflow?.stages.find(
+                      (stage) => stage.key === (carpet.stageKey ?? "received"),
+                    )?.name ??
+                      carpet.stageName ??
+                      "Received"}
+                  </p>
                   <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-muted-foreground">
                     <span>
                       Cleaning: {money(carpet.cleaningPriceCents)} at{" "}
@@ -171,6 +224,72 @@ export default function OrderDetailDialog({
                 </span>
               </div>
             </div>
+            <section className="space-y-3 rounded-xl border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-heading font-semibold">Quote approval</h3>
+                <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+                  {
+                    {
+                      not_shared: "Not shared",
+                      pending: "Awaiting response",
+                      approved: "Approved",
+                      declined: "Declined",
+                    }[result.order.quoteStatus ?? "not_shared"]
+                  }
+                </span>
+              </div>
+              {result.order.quoteRespondedAt ? (
+                <p className="text-sm text-muted-foreground">
+                  Responded{" "}
+                  {new Date(result.order.quoteRespondedAt).toLocaleString()}
+                  {result.order.quoteResponseNote
+                    ? ` · ${result.order.quoteResponseNote}`
+                    : ""}
+                </p>
+              ) : null}
+              {can("carpets.quotes") &&
+              result.order.quoteStatus !== "approved" ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Create a secure link that expires after seven days. Copy and
+                    share it with the customer.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void createQuoteLink()}
+                  >
+                    {result.order.quoteStatus === "pending"
+                      ? "Regenerate approval link"
+                      : "Create approval link"}
+                  </Button>
+                  {activeIssuedLink ? (
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <Input
+                          readOnly
+                          value={activeIssuedLink.url}
+                          onFocus={(event) => event.currentTarget.select()}
+                          aria-label="Customer quote approval link"
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => void copyQuoteLink()}
+                        >
+                          <Copy />
+                          Copy
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Expires{" "}
+                        {new Date(activeIssuedLink.expiresAt).toLocaleString()}
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
           </>
         ) : (
           <p className="text-sm text-muted-foreground">Order not found.</p>

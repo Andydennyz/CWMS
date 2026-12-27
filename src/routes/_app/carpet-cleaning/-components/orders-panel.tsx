@@ -124,7 +124,8 @@ export default function OrdersPanel({
                 <TableHead>Customer</TableHead>
                 <TableHead>Carpets</TableHead>
                 <TableHead>Pickup</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Current stage</TableHead>
+                <TableHead>Quote approval</TableHead>
                 <TableHead className="text-right">Quote total</TableHead>
               </TableRow>
             </TableHeader>
@@ -154,7 +155,31 @@ export default function OrdersPanel({
                   <TableCell>{order.carpetCount}</TableCell>
                   <TableCell>{order.pickupDate}</TableCell>
                   <TableCell>
-                    <Badge variant="secondary">Registered</Badge>
+                    <div className="flex flex-wrap gap-1">
+                      {order.stageSummary.map((stage) => (
+                        <Badge key={stage.name} variant="secondary">
+                          {stage.name} · {stage.count}
+                        </Badge>
+                      ))}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      variant={
+                        order.quoteStatus === "approved"
+                          ? "default"
+                          : "secondary"
+                      }
+                    >
+                      {
+                        {
+                          not_shared: "Not shared",
+                          pending: "Awaiting response",
+                          approved: "Approved",
+                          declined: "Declined",
+                        }[order.quoteStatus ?? "not_shared"]
+                      }
+                    </Badge>
                   </TableCell>
                   <TableCell className="text-right font-mono">
                     {money(order.totalCents)}

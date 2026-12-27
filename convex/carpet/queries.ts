@@ -2,6 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { branchScope, requirePermission } from "../lib/access";
+import { DEFAULT_CARPET_STAGES } from "../shared/carpetWorkflow";
 
 export const list = query({
   args: {
@@ -16,7 +17,41 @@ export const list = query({
           .query("carpetOrders")
           .withIndex("by_branchId", (q) => q.eq("branchId", branchId))
       : ctx.db.query("carpetOrders");
-    return await source.order("desc").paginate(args.paginationOpts);
+    const page = await source.order("desc").paginate(args.paginationOpts);
+    return {
+      ...page,
+      page: await Promise.all(
+        page.page.map(async (order) => {
+          const [carpets, workflow] = await Promise.all([
+            ctx.db
+              .query("carpets")
+              .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+              .take(30),
+            ctx.db
+              .query("carpetWorkflowSettings")
+              .withIndex("by_branchId", (q) => q.eq("branchId", order.branchId))
+              .unique(),
+          ]);
+          const stages = workflow?.stages ?? DEFAULT_CARPET_STAGES;
+          const stageCounts = new Map<string, number>();
+          for (const carpet of carpets) {
+            const key = carpet.stageKey ?? DEFAULT_CARPET_STAGES[0].key;
+            const name =
+              stages.find((stage) => stage.key === key)?.name ??
+              carpet.stageName ??
+              "Received";
+            stageCounts.set(name, (stageCounts.get(name) ?? 0) + 1);
+          }
+          return {
+            ...order,
+            stageSummary: [...stageCounts].map(([name, count]) => ({
+              name,
+              count,
+            })),
+          };
+        }),
+      ),
+    };
   },
 });
 
