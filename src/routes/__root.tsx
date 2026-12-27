@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-router";
 import type { ConvexQueryClient } from "@convex-dev/react-query";
 import type { ConvexReactClient } from "convex/react";
-import { getAuthAction, getIdTokenAction } from "@usehercules/auth-tanstack";
+import { getAuthAction } from "@usehercules/auth-tanstack";
 import type { ClientUserInfo, NoUserInfo } from "@usehercules/auth-tanstack";
 import ConvexAppProvider from "@/components/providers/convex.tsx";
 import ThemeProvider from "@/components/providers/theme.tsx";
@@ -20,6 +20,7 @@ import { buttonVariants } from "@/components/ui/button.tsx";
 import { Toaster } from "@/components/ui/sonner.tsx";
 import { TooltipProvider } from "@/components/ui/tooltip.tsx";
 import { useAuthErrorToast } from "@/hooks/use-auth-error-toast.ts";
+import { useAuth } from "@/hooks/use-auth.ts";
 import { site } from "@/lib/site.ts";
 import appCss from "@/index.css?url";
 
@@ -62,20 +63,9 @@ export const Route = createRootRouteWithContext<{
   convexClient: ConvexReactClient;
   convexQueryClient: ConvexQueryClient;
 }>()({
-  // During SSR the ID token authenticates the server Convex client; only the
-  // sanitized session reaches the browser.
-  beforeLoad: async (ctx) => {
-    const serverHttpClient = ctx.context.convexQueryClient.serverHttpClient;
-    if (serverHttpClient) {
-      const [auth, idToken] = await Promise.all([
-        getAuthAction(),
-        getIdTokenAction(),
-      ]);
-      if (idToken) {
-        serverHttpClient.setAuth(idToken);
-      }
-      return { auth };
-    }
+  // Load auth in the browser so SSR never serializes session or ID tokens.
+  loader: async () => {
+    if (import.meta.env.SSR) return { auth: undefined };
     return { auth: await getClientAuth() };
   },
   head: () => ({
@@ -98,13 +88,20 @@ export const Route = createRootRouteWithContext<{
 });
 
 function RootComponent() {
-  const { convexClient, auth } = Route.useRouteContext();
-  useAuthErrorToast(auth.user !== null);
+  const { convexClient } = Route.useRouteContext();
+  const { auth } = Route.useLoaderData();
   return (
     <ConvexAppProvider client={convexClient} initialAuth={auth}>
+      <AuthErrorToast />
       <Outlet />
     </ConvexAppProvider>
   );
+}
+
+function AuthErrorToast() {
+  const { user, loading } = useAuth();
+  useAuthErrorToast(user !== null, loading);
+  return null;
 }
 
 function RootDocument({ children }: { children: React.ReactNode }) {

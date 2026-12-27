@@ -9,9 +9,10 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 };
 
 /** Toasts why a sign-in failed (`?auth_error=`), then drops it from the URL. */
-export function useAuthErrorToast(signedIn: boolean) {
+export function useAuthErrorToast(signedIn: boolean, loading = false) {
   const router = useRouter();
   useEffect(() => {
+    if (loading) return;
     const url = new URL(window.location.href);
     const reason = url.searchParams.get(AUTH_ERROR_PARAM);
     if (reason === null) return;
@@ -26,5 +27,5 @@ export function useAuthErrorToast(signedIn: boolean) {
     }
     url.searchParams.delete(AUTH_ERROR_PARAM);
     router.history.replace(url.pathname + url.search + url.hash);
-  }, [router, signedIn]);
+  }, [router, signedIn, loading]);
 }

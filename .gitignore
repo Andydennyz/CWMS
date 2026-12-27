@@ -34,6 +34,7 @@ tsconfig.tsbuildinfo
 
 # Environment variables
 .env*
+!.env.docker.example
 
 # Cloudflare
 .wrangler

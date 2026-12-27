@@ -7,6 +7,7 @@
     "dev": "vite dev",
     "preview": "vite preview",
     "build": "vite build",
+    "start": "node .output/server/index.mjs",
     "generate-routes": "tsr generate",
     "typecheck": "tsr generate && tsc --noEmit && tsc --noEmit --project convex/tsconfig.json",
     "test": "vitest run",
@@ -33,6 +34,7 @@
     "input-otp": "^1.5.0",
     "lucide-react": "^1.59.0",
     "motion": "^14.3.0",
+    "nitro": "^3.0.26122300",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",
@@ -46,7 +48,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.67.0",
     "@convex-dev/eslint-plugin": "^5.0.0",
     "@edge-runtime/vm": "^5.0.0",
     "@eslint/js": "^10.0.1",
@@ -74,7 +75,6 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
     "vite": "^8.3.7",
-    "vitest": "^4.1.12",
-    "wrangler": "^4.156.1"
+    "vitest": "^4.1.12"
   }
 }
