@@ -14,8 +14,10 @@ carpet receives its own `CAR-` tracking number.
 For an existing business, assign the new Carpet Cleaning permissions to the
 appropriate staff roles in Settings before those staff use the module.
 
-Quote approvals, QR label printing, inspections and the processing/pickup/
-delivery workflows are separate follow-on parts of the carpet module.
+Each carpet can be printed as a QR label from its order details. Scanning the
+label opens the order's tracking lookup in the signed-in carpet workspace.
+Quote approvals, inspections and the processing/pickup/delivery workflows are
+separate follow-on parts of the carpet module.
 
 ## Run with Docker
 

@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Printer } from "lucide-react";
+import { Button } from "@/components/ui/button.tsx";
 import {
   Dialog,
   DialogContent,
@@ -9,6 +12,7 @@ import { api } from "@/convex/_generated/api.js";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAuthedQuery } from "@/hooks/use-authed-query.ts";
 import { useMoney } from "@/hooks/use-money.ts";
+import CarpetTagPrintDialog from "./carpet-tag-print-dialog.tsx";
 
 export default function OrderDetailDialog({
   orderId,
@@ -17,13 +21,14 @@ export default function OrderDetailDialog({
   orderId: Id<"carpetOrders"> | undefined;
   onClose: () => void;
 }) {
+  const [printingTags, setPrintingTags] = useState(false);
   const result = useAuthedQuery(
     api.carpet.queries.get,
     orderId ? { orderId } : "skip",
   );
   const money = useMoney();
 
-  return (
+  const orderDialog = (
     <Dialog
       open={orderId !== undefined}
       onOpenChange={(open) => (open ? null : onClose())}
@@ -34,9 +39,20 @@ export default function OrderDetailDialog({
         ) : result ? (
           <>
             <DialogHeader>
-              <DialogTitle className="font-heading">
-                <span className="font-mono">{result.order.number}</span>
-              </DialogTitle>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <DialogTitle className="font-heading">
+                  <span className="font-mono">{result.order.number}</span>
+                </DialogTitle>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPrintingTags(true)}
+                >
+                  <Printer />
+                  Print QR tags
+                </Button>
+              </div>
               <p className="text-sm text-muted-foreground">
                 {result.order.customerName} · {result.order.customerPhone}
               </p>
@@ -161,5 +177,17 @@ export default function OrderDetailDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+
+  return (
+    <>
+      {orderDialog}
+      <CarpetTagPrintDialog
+        open={printingTags}
+        onOpenChange={setPrintingTags}
+        orderNumber={result?.order.number ?? ""}
+        carpets={result?.carpets ?? []}
+      />
+    </>
   );
 }

@@ -134,3 +134,69 @@
     cursor: pointer;
   }
 }
+
+.carpet-tag-print-sheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media print {
+  @page {
+    margin: 8mm;
+  }
+
+  body.carpet-tags-printing * {
+    visibility: hidden !important;
+  }
+
+  body.carpet-tags-printing
+    [data-slot="dialog-content"].carpet-tag-print-dialog {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+    color: black !important;
+    visibility: visible !important;
+  }
+
+  body.carpet-tags-printing .carpet-tag-print-sheet,
+  body.carpet-tags-printing .carpet-tag-print-sheet * {
+    visibility: visible !important;
+  }
+
+  body.carpet-tags-printing .carpet-tag-preview {
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  body.carpet-tags-printing .carpet-tag-print-sheet {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3mm;
+    width: 100%;
+  }
+
+  body.carpet-tags-printing .carpet-tag-label {
+    min-height: 42mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 0.3mm dashed #777;
+    border-radius: 0;
+    padding: 3mm;
+  }
+
+  body.carpet-tags-printing .carpet-tag-qr {
+    width: 25mm;
+    height: 25mm;
+  }
+}

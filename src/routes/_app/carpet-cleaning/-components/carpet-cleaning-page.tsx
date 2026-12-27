@@ -23,9 +23,11 @@ import type { Id } from "@/convex/_generated/dataModel";
 
 export default function CarpetCleaningPage({
   tab,
+  initialTag,
   onTabChange,
 }: {
   tab: "orders" | "pricing";
+  initialTag?: string;
   onTabChange: (tab: "orders" | "pricing") => void;
 }) {
   const { branches, branchId, employee, can } = useWorkspace();
@@ -77,7 +79,9 @@ export default function CarpetCleaningPage({
         </div>
         <TabsContent value="orders" className="pt-3">
           <OrdersPanel
+            key={initialTag ?? "orders"}
             branchId={branchId}
+            initialTag={initialTag}
             selectedOrderId={selectedOrderId}
             onSelectOrder={setSelectedOrderId}
           />

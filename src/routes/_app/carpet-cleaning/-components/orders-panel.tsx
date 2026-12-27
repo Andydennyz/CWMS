@@ -1,5 +1,5 @@
 import { usePaginatedQuery } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -27,15 +27,17 @@ import { useMoney } from "@/hooks/use-money.ts";
 
 export default function OrdersPanel({
   branchId,
+  initialTag,
   selectedOrderId,
   onSelectOrder,
 }: {
   branchId: Id<"branches"> | undefined;
+  initialTag?: string;
   selectedOrderId: Id<"carpetOrders"> | undefined;
   onSelectOrder: (id: Id<"carpetOrders">) => void;
 }) {
   const money = useMoney();
-  const [term, setTerm] = useState("");
+  const [term, setTerm] = useState(initialTag ?? "");
   const trimmedTerm = term.trim();
   const [debouncedTerm] = useDebounce(trimmedTerm, 250);
   const result = useAuthedQuery(
@@ -47,6 +49,12 @@ export default function OrdersPanel({
     branchId ? { branchId } : {},
     { initialNumItems: 20 },
   );
+
+  useEffect(() => {
+    if (initialTag && debouncedTerm === initialTag && result) {
+      onSelectOrder(result.order._id);
+    }
+  }, [debouncedTerm, initialTag, onSelectOrder, result]);
 
   if (pagination.status === "LoadingFirstPage") {
     return <Skeleton className="h-64" />;

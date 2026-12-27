@@ -6,18 +6,20 @@ import CarpetCleaningPage from "./carpet-cleaning/-components/carpet-cleaning-pa
 export const Route = createFileRoute("/_app/carpet-cleaning")({
   validateSearch: z.object({
     tab: z.enum(["orders", "pricing"]).optional().catch(undefined),
+    tag: z.string().trim().min(4).max(30).optional().catch(undefined),
   }),
   head: () => ({ meta: [{ title: "Carpet Cleaning" }] }),
   component: CarpetCleaningRoute,
 });
 
 function CarpetCleaningRoute() {
-  const { tab } = Route.useSearch();
+  const { tab, tag } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <RequirePermission anyOf={["carpets.view"]}>
       <CarpetCleaningPage
         tab={tab ?? "orders"}
+        initialTag={tag}
         onTabChange={(next) => void navigate({ search: { tab: next } })}
       />
     </RequirePermission>
