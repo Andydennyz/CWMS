@@ -553,7 +553,14 @@ export const workspace = query({
           q.eq("branchId", args.branchId),
         )
         .take(1001),
-      ctx.db.query("businessSettings").first(),
+      staff.employee.workspaceId
+        ? ctx.db
+            .query("businessSettings")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+            .first()
+        : ctx.db.query("businessSettings").first(),
       staff.permissions.includes("billing.shifts.approve")
         ? ctx.db
             .query("cashierShifts")
@@ -819,7 +826,12 @@ export const saveBill = mutation({
         fail("BAD_REQUEST", "Choose a valid purchase order for this supplier");
       }
     }
-    const numberValue = await bumpCounter(ctx, "sequence:financeBill", 1);
+    const numberValue = await bumpCounter(
+      ctx,
+      "sequence:financeBill",
+      1,
+      staff.employee.workspaceId,
+    );
     const number = `FIN-${String(numberValue).padStart(6, "0")}`;
     const billId = await ctx.db.insert("financeBills", {
       number,

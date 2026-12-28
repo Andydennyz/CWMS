@@ -31,7 +31,13 @@ export const carpetDeliveryTables = {
     active: v.boolean(),
     createdAt: v.string(),
   })
+    // Fleet lists use creation-time order; the compound index is for uniqueness checks.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_branchId", ["branchId"])
+    .index("by_branchId_and_registrationNormalized", [
+      "branchId",
+      "registrationNormalized",
+    ])
     .index("by_registrationNormalized", ["registrationNormalized"]),
 
   carpetFleetServiceRecords: defineTable({

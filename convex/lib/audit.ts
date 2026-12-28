@@ -46,6 +46,7 @@ export async function logAudit(
 ) {
   await ctx.db.insert("auditLogs", {
     ...entry,
+    workspaceId: staff.employee.workspaceId,
     actorUserId: staff.user._id,
     actorName: staff.employee.fullName,
     at: new Date().toISOString(),

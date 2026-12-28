@@ -14,8 +14,16 @@ import { logAudit } from "./audit";
 import { bumpCounter, washOwingKey } from "./counters";
 import { fail } from "./errors";
 
-export async function washSettings(ctx: QueryCtx) {
-  const row = await ctx.db.query("washSettings").first();
+export async function washSettings(
+  ctx: QueryCtx,
+  workspaceId?: Id<"workspaces">,
+) {
+  const row = workspaceId
+    ? await ctx.db
+        .query("washSettings")
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+        .first()
+    : await ctx.db.query("washSettings").first();
   return {
     stages: row?.stages ?? DEFAULT_STAGES,
     sizes: row?.sizes ?? DEFAULT_SIZES,
@@ -23,8 +31,17 @@ export async function washSettings(ctx: QueryCtx) {
   };
 }
 
-export async function moneyText(ctx: QueryCtx, cents: number) {
-  const business = await ctx.db.query("businessSettings").first();
+export async function moneyText(
+  ctx: QueryCtx,
+  cents: number,
+  workspaceId?: Id<"workspaces">,
+) {
+  const business = workspaceId
+    ? await ctx.db
+        .query("businessSettings")
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+        .first()
+    : await ctx.db.query("businessSettings").first();
   return formatMoney(cents, business?.currency ?? "KES");
 }
 
@@ -32,6 +49,9 @@ export async function moneyText(ctx: QueryCtx, cents: number) {
 export async function requireJob(ctx: QueryCtx, staff: Staff, jobId: Id<"washJobs">) {
   const job = await ctx.db.get("washJobs", jobId);
   if (!job) fail("NOT_FOUND", "Job not found");
+  if (staff.employee.workspaceId && job.workspaceId !== staff.employee.workspaceId) {
+    fail("NOT_FOUND", "Job not found");
+  }
   branchScope(staff, job.branchId);
   return job;
 }
@@ -63,7 +83,10 @@ export async function saveJob(
   });
   const delta = owedCents(next) - owedCents(job);
   if (delta !== 0) {
-    for (const scope of ["all", job.branchId]) await bumpCounter(ctx, washOwingKey(scope), delta);
+    const branch = await ctx.db.get("branches", job.branchId);
+    for (const scope of ["all", job.branchId]) {
+      await bumpCounter(ctx, washOwingKey(scope), delta, branch?.workspaceId);
+    }
   }
 }
 
@@ -89,6 +112,7 @@ export async function buildItems(
   serviceIds: Id<"washServices">[],
   size: string,
   keep: Doc<"washJobs">["items"] = [],
+  workspaceId?: Id<"workspaces">,
 ): Promise<Doc<"washJobs">["items"]> {
   const unique = [...new Set(serviceIds)];
   if (unique.length === 0) fail("BAD_REQUEST", "Choose at least one service");
@@ -99,7 +123,12 @@ export async function buildItems(
       const existing = keep.find((item) => item.serviceId === serviceId);
       if (existing) return existing;
       const service = await ctx.db.get("washServices", serviceId);
-      if (!service?.active) fail("BAD_REQUEST", "One of the services is no longer offered");
+      if (
+        !service?.active ||
+        (workspaceId && service.workspaceId !== workspaceId)
+      ) {
+        fail("BAD_REQUEST", "One of the services is no longer offered");
+      }
       const priceCents = priceFor(service, size);
       if (priceCents === undefined) {
         fail("BAD_REQUEST", `${service.name} has no price for this vehicle size`);

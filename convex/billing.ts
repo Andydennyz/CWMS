@@ -31,8 +31,16 @@ const DEFAULT_SETTINGS = {
   enabledPaymentMethods: [...defaultMethods],
 };
 
-const settingsFor = async (ctx: QueryCtx | MutationCtx) =>
-  (await ctx.db.query("billingSettings").first()) ?? DEFAULT_SETTINGS;
+const settingsFor = async (
+  ctx: QueryCtx | MutationCtx,
+  workspaceId?: Id<"workspaces">,
+) =>
+  (workspaceId
+    ? await ctx.db
+        .query("billingSettings")
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+        .first()
+    : await ctx.db.query("billingSettings").first()) ?? DEFAULT_SETTINGS;
 
 function assertBranchSelection(staff: Staff, branchId?: Id<"branches">) {
   const scoped = branchScope(staff, branchId);
@@ -112,8 +120,14 @@ async function nextBillingNumber(
   ctx: MutationCtx,
   sequence: "invoice" | "creditNote",
   prefix: string,
+  workspaceId?: Id<"workspaces">,
 ): Promise<string> {
-  const number = await bumpCounter(ctx, `sequence:billing:${sequence}`, 1);
+  const number = await bumpCounter(
+    ctx,
+    `sequence:billing:${sequence}`,
+    1,
+    workspaceId,
+  );
   return `${prefix}-${String(number).padStart(6, "0")}`;
 }
 
@@ -134,8 +148,15 @@ async function createPaystackRequest(
   email: string,
 ) {
   const currency =
-    (await ctx.db.query("businessSettings").first())?.currency?.toUpperCase() ??
-    "KES";
+    (staff.employee.workspaceId
+      ? await ctx.db
+          .query("businessSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("businessSettings").first()
+    )?.currency?.toUpperCase() ?? "KES";
   if (!["KES", "NGN", "GHS", "ZAR", "USD", "XOF"].includes(currency)) {
     fail(
       "BAD_REQUEST",
@@ -211,7 +232,7 @@ async function recordPayment(
   if (payment.amountCents > balanceOf(invoice)) {
     fail("BAD_REQUEST", "Payment cannot be more than the invoice balance");
   }
-  const settings = await settingsFor(ctx);
+  const settings = await settingsFor(ctx, staff.employee.workspaceId);
   if (!settings.enabledPaymentMethods.includes(payment.method)) {
     fail("BAD_REQUEST", "This payment method is disabled in billing settings");
   }
@@ -285,13 +306,27 @@ async function recordPayment(
 export const settings = query({
   args: {},
   handler: async (ctx) => {
-    await requirePosStaff(ctx);
-    const saved = await ctx.db.query("billingSettings").first();
+    const staff = await requirePosStaff(ctx);
+    const saved = staff.employee.workspaceId
+      ? await ctx.db
+          .query("billingSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("billingSettings").first();
+    const business = staff.employee.workspaceId
+      ? await ctx.db
+          .query("businessSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("businessSettings").first();
     return {
       ...(saved ?? DEFAULT_SETTINGS),
       logoUrl: saved?.logoUrl,
-      currency:
-        (await ctx.db.query("businessSettings").first())?.currency ?? "KES",
+      currency: business?.currency ?? "KES",
     };
   },
 });
@@ -342,9 +377,20 @@ export const saveSettings = mutation({
       logoUrl,
       enabledPaymentMethods,
     };
-    const current = await ctx.db.query("billingSettings").first();
+    const current = staff.employee.workspaceId
+      ? await ctx.db
+          .query("billingSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("billingSettings").first();
+    const fields = {
+      ...record,
+      workspaceId: staff.employee.workspaceId,
+    };
     if (current) await ctx.db.patch("billingSettings", current._id, record);
-    else await ctx.db.insert("billingSettings", record);
+    else await ctx.db.insert("billingSettings", fields);
     await logAudit(ctx, staff, {
       action: "billing.settingsUpdated",
       entityType: "billingInvoice",
@@ -735,12 +781,17 @@ export const createInvoice = mutation({
       args.payments.length > 0 || args.gatewayPayment
         ? await requireOpenShift(ctx, staff, args.branchId)
         : null;
-    const settings = await settingsFor(ctx);
+    const settings = await settingsFor(ctx, staff.employee.workspaceId);
     let customerName = requireText(args.customerName, "Customer name", 100);
     let customerPhone = optionalText(args.customerPhone, "Customer phone", 30);
     if (args.customerId) {
       const customer = await ctx.db.get("customers", args.customerId);
-      if (!customer || customer.status === "blocked") {
+      if (
+        !customer ||
+        customer.status === "blocked" ||
+        (staff.employee.workspaceId &&
+          customer.workspaceId !== staff.employee.workspaceId)
+      ) {
         fail("BAD_REQUEST", "Select an active customer");
       }
       if (
@@ -888,6 +939,7 @@ export const createInvoice = mutation({
       ctx,
       "invoice",
       settings.invoicePrefix,
+      staff.employee.workspaceId,
     );
     const createdAt = new Date().toISOString();
     const invoiceId = await ctx.db.insert("billingInvoices", {
@@ -1120,7 +1172,7 @@ export const startPaystackCheckout = mutation({
         "Paystack amount must fit within the invoice balance",
       );
     }
-    const settings = await settingsFor(ctx);
+    const settings = await settingsFor(ctx, staff.employee.workspaceId);
     if (!settings.enabledPaymentMethods.includes("paystack")) {
       fail("BAD_REQUEST", "Paystack is disabled in billing settings");
     }
@@ -1326,11 +1378,12 @@ export const issueCreditNote = mutation({
       );
     }
     const reason = requireText(args.reason, "Credit note reason", 300);
-    const settings = await settingsFor(ctx);
+    const settings = await settingsFor(ctx, staff.employee.workspaceId);
     const number = await nextBillingNumber(
       ctx,
       "creditNote",
       `CN-${settings.invoicePrefix}`,
+      staff.employee.workspaceId,
     );
     const createdAt = new Date().toISOString();
     const noteId = await ctx.db.insert("billingCreditNotes", {

@@ -43,6 +43,13 @@ export const update = mutation({
     const staff = await requirePermission(ctx, "customers.manage");
     const existing = await ctx.db.get("customers", args.customerId);
     if (!existing) fail("NOT_FOUND", "Customer not found");
+    if (
+      staff.employee.workspaceId &&
+      existing.workspaceId !== staff.employee.workspaceId
+    ) {
+      fail("NOT_FOUND", "Customer not found");
+    }
+    await assertBranch(ctx, staff, existing.branchId);
     const fields = cleanCustomer(args.customer);
     // Keeping the current home branch is fine; moving one needs access to the target.
     if (fields.branchId !== existing.branchId)
@@ -50,6 +57,7 @@ export const update = mutation({
     await assertPhonesFree(
       ctx,
       [fields.phoneNormalized, fields.altPhoneNormalized],
+      staff.employee.workspaceId,
       existing._id,
     );
 
@@ -126,6 +134,13 @@ export const setStatus = mutation({
     for (const customerId of args.customerIds) {
       const customer = await ctx.db.get("customers", customerId);
       if (!customer || customer.status === args.status) continue;
+      if (
+        staff.employee.workspaceId &&
+        customer.workspaceId !== staff.employee.workspaceId
+      ) {
+        fail("NOT_FOUND", "Customer not found");
+      }
+      await assertBranch(ctx, staff, customer.branchId);
       await ctx.db.patch("customers", customerId, { status: args.status });
       await logAudit(ctx, staff, {
         action: "customer.updated",
@@ -157,9 +172,13 @@ export const exportPage = mutation({
         branchId: staff.employee.branchId,
       });
     }
-    return await ctx.db
-      .query("customers")
-      .order("desc")
-      .paginate(args.paginationOpts);
+    const rows = staff.employee.workspaceId
+      ? ctx.db
+          .query("customers")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+      : ctx.db.query("customers");
+    return await rows.order("desc").paginate(args.paginationOpts);
   },
 });

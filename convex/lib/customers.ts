@@ -99,20 +99,37 @@ export function cleanCustomer(input: Infer<typeof customerFields>) {
 export async function assertPhonesFree(
   ctx: MutationCtx,
   phones: Array<string | undefined>,
+  workspaceId?: Id<"workspaces">,
   excludeId?: Id<"customers">,
 ) {
   for (const phone of phones) {
     if (!phone) continue;
-    const primary = await ctx.db
-      .query("customers")
-      .withIndex("by_phoneNormalized", (q) => q.eq("phoneNormalized", phone))
-      .take(2);
-    const alternative = await ctx.db
-      .query("customers")
-      .withIndex("by_altPhoneNormalized", (q) =>
-        q.eq("altPhoneNormalized", phone),
-      )
-      .take(2);
+    const primary = workspaceId
+      ? await ctx.db
+          .query("customers")
+          .withIndex("by_workspaceId_and_phoneNormalized", (q) =>
+            q.eq("workspaceId", workspaceId).eq("phoneNormalized", phone),
+          )
+          .take(2)
+      : await ctx.db
+          .query("customers")
+          .withIndex("by_phoneNormalized", (q) =>
+            q.eq("phoneNormalized", phone),
+          )
+          .take(2);
+    const alternative = workspaceId
+      ? await ctx.db
+          .query("customers")
+          .withIndex("by_workspaceId_and_altPhoneNormalized", (q) =>
+            q.eq("workspaceId", workspaceId).eq("altPhoneNormalized", phone),
+          )
+          .take(2)
+      : await ctx.db
+          .query("customers")
+          .withIndex("by_altPhoneNormalized", (q) =>
+            q.eq("altPhoneNormalized", phone),
+          )
+          .take(2);
     const owner = [...primary, ...alternative].find((c) => c._id !== excludeId);
     if (owner) {
       fail(
@@ -143,9 +160,9 @@ export async function registerCustomer(
   await assertPhonesFree(ctx, [
     fields.phoneNormalized,
     fields.altPhoneNormalized,
-  ]);
+  ], staff.employee.workspaceId);
 
-  const number = await nextNumber(ctx, "CUS");
+  const number = await nextNumber(ctx, "CUS", staff.employee.workspaceId);
   const consentAt =
     input.messageConsent === true ? new Date().toISOString() : undefined;
   const consentChannel =
@@ -154,6 +171,7 @@ export async function registerCustomer(
       : undefined;
   const record = {
     ...fields,
+    workspaceId: staff.employee.workspaceId,
     number,
     registeredAt: new Date().toISOString(),
     messageConsentChannel: consentChannel,

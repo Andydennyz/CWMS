@@ -35,6 +35,7 @@ import type * as lib_customers from "../lib/customers.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_inventory from "../lib/inventory.js";
 import type * as lib_notifications from "../lib/notifications.js";
+import type * as lib_workspaces from "../lib/workspaces.js";
 import type * as migrations from "../migrations.js";
 import type * as mpesa from "../mpesa.js";
 import type * as notifications from "../notifications.js";
@@ -109,6 +110,7 @@ declare const fullApi: ApiFromModules<{
   "lib/errors": typeof lib_errors;
   "lib/inventory": typeof lib_inventory;
   "lib/notifications": typeof lib_notifications;
+  "lib/workspaces": typeof lib_workspaces;
   migrations: typeof migrations;
   mpesa: typeof mpesa;
   notifications: typeof notifications;

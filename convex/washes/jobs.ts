@@ -57,6 +57,12 @@ async function resolveCustomer(
   }
   const customer = await ctx.db.get("customers", customerId);
   if (!customer) fail("NOT_FOUND", "Customer not found");
+  if (
+    staff.employee.workspaceId &&
+    customer.workspaceId !== staff.employee.workspaceId
+  ) {
+    fail("NOT_FOUND", "Customer not found");
+  }
   if (customer.status === "blocked")
     fail("FORBIDDEN", `${customer.fullName} is blocked`);
   return customer;
@@ -70,16 +76,26 @@ async function resolveVehicle(
   customer: Doc<"customers">,
   branchId: Id<"branches">,
 ) {
-  const fields = await cleanVehicle(ctx, input);
-  const existing = await ctx.db
-    .query("vehicles")
-    .withIndex("by_plateNormalized", (q) =>
-      q.eq("plateNormalized", fields.plateNormalized),
-    )
-    .first();
+  const fields = await cleanVehicle(ctx, input, staff.employee.workspaceId);
+  const existing = staff.employee.workspaceId
+    ? await ctx.db
+        .query("vehicles")
+        .withIndex("by_workspaceId_and_plateNormalized", (q) =>
+          q
+            .eq("workspaceId", staff.employee.workspaceId)
+            .eq("plateNormalized", fields.plateNormalized),
+        )
+        .first()
+    : await ctx.db
+        .query("vehicles")
+        .withIndex("by_plateNormalized", (q) =>
+          q.eq("plateNormalized", fields.plateNormalized),
+        )
+        .first();
   if (!existing) {
     const vehicleId = await ctx.db.insert("vehicles", {
       ...fields,
+      workspaceId: staff.employee.workspaceId,
       customerId: customer._id,
     });
     return { vehicleId, fields };
@@ -90,6 +106,12 @@ async function resolveVehicle(
       q.eq("vehicleId", existing._id).eq("status", "open"),
     )
     .first();
+  if (
+    staff.employee.workspaceId &&
+    existing.workspaceId !== staff.employee.workspaceId
+  ) {
+    fail("NOT_FOUND", "Vehicle not found");
+  }
   if (open)
     fail(
       "CONFLICT",
@@ -106,6 +128,7 @@ async function resolveVehicle(
   }
   await ctx.db.patch("vehicles", existing._id, {
     ...fields,
+    workspaceId: staff.employee.workspaceId,
     customerId: customer._id,
   });
   return { vehicleId: existing._id, fields };
@@ -168,7 +191,13 @@ export const checkIn = mutation({
       args.branchId,
     );
 
-    const items = await buildItems(ctx, args.serviceIds, fields.size);
+    const items = await buildItems(
+      ctx,
+      args.serviceIds,
+      fields.size,
+      [],
+      staff.employee.workspaceId,
+    );
     const subtotalCents = subtotalOf(items);
     const discount = cleanDiscount(
       staff,
@@ -180,12 +209,13 @@ export const checkIn = mutation({
     const attendant = args.attendantId
       ? await requireAttendant(ctx, args.attendantId, args.branchId)
       : undefined;
-    const { stages } = await washSettings(ctx);
+    const { stages } = await washSettings(ctx, staff.employee.workspaceId);
     const assigned = stages.find((s) => s.key === "assigned" && s.enabled);
 
-    const number = await nextNumber(ctx, "WSH");
+    const number = await nextNumber(ctx, "WSH", staff.employee.workspaceId);
     const arrivedAt = new Date().toISOString();
     const jobId = await ctx.db.insert("washJobs", {
+      workspaceId: staff.employee.workspaceId,
       number,
       branchId: args.branchId,
       customerId: customer._id,
@@ -268,7 +298,7 @@ export const assign = mutation({
       notes.push(
         attendant ? `attendant ${attendant.fullName}` : "attendant removed",
       );
-      const { stages } = await washSettings(ctx);
+      const { stages } = await washSettings(ctx, staff.employee.workspaceId);
       const assigned = stages.find((s) => s.key === "assigned" && s.enabled);
       if (
         attendant &&
@@ -322,7 +352,7 @@ export const setStage = mutation({
     if (!operator && !performer)
       fail("FORBIDDEN", "Your role does not allow this");
     const job = await requireOpenJob(ctx, staff, args.jobId);
-    const { stages } = await washSettings(ctx);
+    const { stages } = await washSettings(ctx, staff.employee.workspaceId);
     const target = stages.find((s) => s.key === args.stage && s.enabled);
     if (!target || target.key === "collected")
       fail("BAD_REQUEST", "That stage is not available");
@@ -434,7 +464,13 @@ export const updateServices = mutation({
     const job = await requireOpenJob(ctx, staff, args.jobId);
     if (job.startedAt)
       fail("BAD_REQUEST", "Services cannot change after washing has started");
-    const items = await buildItems(ctx, args.serviceIds, job.size, job.items);
+    const items = await buildItems(
+      ctx,
+      args.serviceIds,
+      job.size,
+      job.items,
+      staff.employee.workspaceId,
+    );
     const subtotalCents = subtotalOf(items);
     // An unchanged discount does not need the discount permission again.
     const discount =
@@ -497,7 +533,7 @@ export const approveCredit = mutation({
       staff,
       job,
       "credit",
-      `Authorised credit of ${await moneyText(ctx, job.totalCents - job.paidCents)}: ${reason}`,
+      `Authorised credit of ${await moneyText(ctx, job.totalCents - job.paidCents, staff.employee.workspaceId)}: ${reason}`,
     );
     return null;
   },
@@ -511,7 +547,7 @@ async function recordWork(
 ) {
   if (!job.attendantId) return;
   const attendantId = job.attendantId;
-  const { commission } = await washSettings(ctx);
+  const { commission } = await washSettings(ctx, job.workspaceId);
   const rate = await ctx.db
     .query("washCommissionRates")
     .withIndex("by_employeeId", (q) => q.eq("employeeId", attendantId))
@@ -523,6 +559,7 @@ async function recordWork(
         )
       : undefined;
   await ctx.db.insert("washWork", {
+  workspaceId: job.workspaceId,
     employeeId: attendantId,
     employeeName: job.attendantName ?? "Unknown",
     jobId: job._id,

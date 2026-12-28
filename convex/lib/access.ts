@@ -8,6 +8,7 @@ export type Staff = {
   employee: Doc<"employees">;
   role: Doc<"roles">;
   permissions: Permission[];
+  workspaceBranchIds: Id<"branches">[];
 };
 
 export async function getUser(ctx: QueryCtx): Promise<Doc<"users"> | null> {
@@ -35,9 +36,41 @@ export async function requireStaff(ctx: QueryCtx): Promise<Staff> {
   if (!employee || employee.status !== "active") {
     fail("FORBIDDEN", "You do not have access to this business");
   }
+  if (employee.workspaceId) {
+    const workspace = await ctx.db.get("workspaces", employee.workspaceId);
+    if (!workspace || workspace.status !== "active") {
+      fail("FORBIDDEN", "This workspace is suspended or unavailable");
+    }
+  }
   const role = await ctx.db.get("roles", employee.roleId);
   if (!role) fail("FORBIDDEN", "Your role no longer exists");
-  return { user, employee, role, permissions: effectivePermissions(role) };
+  if (employee.workspaceId && role.workspaceId !== employee.workspaceId) {
+    fail("FORBIDDEN", "Your role does not belong to this workspace");
+  }
+  if (employee.workspaceId && employee.branchId) {
+    const branch = await ctx.db.get("branches", employee.branchId);
+    if (!branch || branch.workspaceId !== employee.workspaceId) {
+      fail("FORBIDDEN", "Your branch does not belong to this workspace");
+    }
+  }
+  const workspaceBranches = employee.workspaceId
+    ? await ctx.db
+        .query("branches")
+        .withIndex("by_workspaceId", (q) =>
+          q.eq("workspaceId", employee.workspaceId),
+        )
+        .take(101)
+    : await ctx.db.query("branches").take(101);
+  if (workspaceBranches.length > 100) {
+    fail("FORBIDDEN", "This workspace exceeds the supported branch limit");
+  }
+  return {
+    user,
+    employee,
+    role,
+    permissions: effectivePermissions(role),
+    workspaceBranchIds: workspaceBranches.map((branch) => branch._id),
+  };
 }
 
 export async function requirePermission(
@@ -59,6 +92,9 @@ export function branchScope(
   staff: Staff,
   requested?: Id<"branches">,
 ): Id<"branches"> | undefined {
+  if (requested && !staff.workspaceBranchIds.includes(requested)) {
+    fail("FORBIDDEN", "This branch does not belong to your workspace");
+  }
   if (staff.permissions.includes("branches.all")) return requested;
   const own = staff.employee.branchId;
   if (!own) fail("FORBIDDEN", "No branch is assigned to you");

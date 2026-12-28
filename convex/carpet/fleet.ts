@@ -41,8 +41,10 @@ export const saveVehicle = mutation({
     const model = optionalText(args.model, "Model", 40);
     const duplicate = await ctx.db
       .query("carpetFleetVehicles")
-      .withIndex("by_registrationNormalized", (q) =>
-        q.eq("registrationNormalized", registrationNormalized),
+      .withIndex("by_branchId_and_registrationNormalized", (q) =>
+        q
+          .eq("branchId", args.branchId)
+          .eq("registrationNormalized", registrationNormalized),
       )
       .first();
     if (duplicate && duplicate._id !== args.vehicleId) {

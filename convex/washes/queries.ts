@@ -8,21 +8,49 @@ import { fail } from "../lib/errors";
 import { normalizePlate } from "../shared/carWash";
 import { isDay, rangeLength } from "../shared/time";
 
-async function openJobs(ctx: QueryCtx, branchId: Id<"branches"> | undefined) {
+async function openJobs(
+  ctx: QueryCtx,
+  branchId: Id<"branches"> | undefined,
+  workspaceId?: Id<"workspaces">,
+) {
+  if (branchId) {
+    return await ctx.db
+      .query("washJobs")
+      .withIndex("by_status_and_branchId", (q) =>
+        q.eq("status", "open").eq("branchId", branchId),
+      )
+      .take(200);
+  }
+  if (workspaceId) {
+    return await ctx.db
+      .query("washJobs")
+      .withIndex("by_workspaceId_and_status", (q) =>
+        q.eq("workspaceId", workspaceId).eq("status", "open"),
+      )
+      .take(200);
+  }
   return await ctx.db
     .query("washJobs")
-    .withIndex("by_status_and_branchId", (q) =>
-      branchId ? q.eq("status", "open").eq("branchId", branchId) : q.eq("status", "open"),
-    )
+    .withIndex("by_status_and_branchId", (q) => q.eq("status", "open"))
     .take(200);
 }
 
-async function branchBays(ctx: QueryCtx, branchId: Id<"branches"> | undefined) {
-  return branchId
-    ? await ctx.db
+async function branchBays(
+  ctx: QueryCtx,
+  branchId: Id<"branches"> | undefined,
+  workspaceId?: Id<"workspaces">,
+) {
+  if (branchId) {
+    return await ctx.db
         .query("washBays")
         .withIndex("by_branchId", (q) => q.eq("branchId", branchId))
-        .take(50)
+        .take(50);
+  }
+  return workspaceId
+    ? await ctx.db
+        .query("washBays")
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+        .take(200)
     : await ctx.db.query("washBays").take(200);
 }
 
@@ -31,8 +59,8 @@ export const queue = query({
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "washes.view");
     const branchId = branchScope(staff, args.branchId);
-    const jobs = await openJobs(ctx, branchId);
-    const bays = await branchBays(ctx, branchId);
+    const jobs = await openJobs(ctx, branchId, staff.employee.workspaceId);
+    const bays = await branchBays(ctx, branchId, staff.employee.workspaceId);
     const plates = new Map(jobs.map((job) => [job._id, job.plate]));
     return {
       jobs: jobs.sort((a, b) => a.arrivedAt.localeCompare(b.arrivedAt)),
@@ -43,7 +71,7 @@ export const queue = query({
         jobId: bay.currentJobId,
         plate: bay.currentJobId ? plates.get(bay.currentJobId) : undefined,
       })),
-      stages: (await washSettings(ctx)).stages,
+      stages: (await washSettings(ctx, staff.employee.workspaceId)).stages,
     };
   },
 });
@@ -62,9 +90,22 @@ export const get = query({
     const id = ctx.db.normalizeId("washJobs", args.jobId);
     const job = id ? await ctx.db.get("washJobs", id) : null;
     if (!job) return null;
+    if (
+      staff.employee.workspaceId &&
+      job.workspaceId !== staff.employee.workspaceId
+    ) {
+      return null;
+    }
     branchScope(staff, job.branchId);
     const branch = await ctx.db.get("branches", job.branchId);
-    const business = await ctx.db.query("businessSettings").first();
+    const business = staff.employee.workspaceId
+      ? await ctx.db
+          .query("businessSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("businessSettings").first();
     const history = await ctx.db
       .query("auditLogs")
       .withIndex("by_entityType_and_entityId", (q) =>
@@ -72,7 +113,10 @@ export const get = query({
       )
       .order("desc")
       .take(100);
-    const { stages, sizes } = await washSettings(ctx);
+    const { stages, sizes } = await washSettings(
+      ctx,
+      staff.employee.workspaceId,
+    );
     return {
       job,
       payments: await jobPayments(ctx, job._id),
@@ -100,13 +144,24 @@ export const history = query({
     const staff = await requirePermission(ctx, "washes.view");
     const branchId = branchScope(staff, args.branchId);
     const table = ctx.db.query("washJobs");
-    const rows = args.owingOnly
-      ? table.withIndex("by_owing_and_branchId", (q) =>
-          branchId ? q.eq("owing", true).eq("branchId", branchId) : q.eq("owing", true),
+    const workspaceRows = staff.employee.workspaceId
+      ? table.withIndex("by_workspaceId", (q) =>
+          q.eq("workspaceId", staff.employee.workspaceId),
         )
-      : branchId
-        ? table.withIndex("by_branchId", (q) => q.eq("branchId", branchId))
-        : table;
+      : table;
+    const rows = branchId
+      ? args.owingOnly
+        ? table.withIndex("by_owing_and_branchId", (q) =>
+            q.eq("owing", true).eq("branchId", branchId),
+          )
+        : table.withIndex("by_branchId", (q) => q.eq("branchId", branchId))
+      : staff.employee.workspaceId
+        ? args.owingOnly
+          ? workspaceRows.filter((q) => q.eq(q.field("owing"), true))
+          : workspaceRows
+        : args.owingOnly
+          ? table.withIndex("by_owing_and_branchId", (q) => q.eq("owing", true))
+          : table;
     return await rows.order("desc").paginate(args.paginationOpts);
   },
 });
@@ -118,6 +173,14 @@ export const forCustomer = query({
     const staff = await requirePermission(ctx, "washes.view");
     const customerId = ctx.db.normalizeId("customers", args.customerId);
     if (!customerId) return null;
+    const customer = await ctx.db.get("customers", customerId);
+    if (
+      !customer ||
+      (staff.employee.workspaceId &&
+        customer.workspaceId !== staff.employee.workspaceId)
+    ) {
+      return null;
+    }
     const vehicles = await ctx.db
       .query("vehicles")
       .withIndex("by_customerId", (q) => q.eq("customerId", customerId))
@@ -140,7 +203,7 @@ export const forCustomer = query({
       vehicles,
       jobs: visible(jobs).slice(0, 20),
       owingCents: visible(owing).reduce((sum, job) => sum + job.totalCents - job.paidCents, 0),
-      sizes: (await washSettings(ctx)).sizes,
+      sizes: (await washSettings(ctx, staff.employee.workspaceId)).sizes,
     };
   },
 });
@@ -154,10 +217,19 @@ export const lookup = query({
     const jobMatch = /^wsh-?(\d+)$/i.exec(term);
     if (jobMatch) {
       const number = `WSH-${jobMatch[1].padStart(5, "0")}`;
-      const job = await ctx.db
-        .query("washJobs")
-        .withIndex("by_number", (q) => q.eq("number", number))
-        .first();
+      const job = staff.employee.workspaceId
+        ? await ctx.db
+            .query("washJobs")
+            .withIndex("by_workspaceId_and_number", (q) =>
+              q
+                .eq("workspaceId", staff.employee.workspaceId)
+                .eq("number", number),
+            )
+            .first()
+        : await ctx.db
+            .query("washJobs")
+            .withIndex("by_number", (q) => q.eq("number", number))
+            .first();
       const allowed =
         job &&
         (staff.permissions.includes("branches.all") || job.branchId === staff.employee.branchId);
@@ -165,12 +237,22 @@ export const lookup = query({
     }
     const plate = normalizePlate(term);
     if (plate.length < 3 || !/\d/.test(plate)) return { vehicles: [], job: null };
-    const vehicles = await ctx.db
-      .query("vehicles")
-      .withIndex("by_plateNormalized", (q) =>
-        q.gte("plateNormalized", plate).lt("plateNormalized", `${plate}\uffff`),
-      )
-      .take(8);
+    const vehicles = staff.employee.workspaceId
+      ? await ctx.db
+          .query("vehicles")
+          .withIndex("by_workspaceId_and_plateNormalized", (q) =>
+            q
+              .eq("workspaceId", staff.employee.workspaceId)
+              .gte("plateNormalized", plate)
+              .lt("plateNormalized", `${plate}\uffff`),
+          )
+          .take(8)
+      : await ctx.db
+          .query("vehicles")
+          .withIndex("by_plateNormalized", (q) =>
+            q.gte("plateNormalized", plate).lt("plateNormalized", `${plate}\uffff`),
+          )
+          .take(8);
     return {
       vehicles: vehicles.map((vehicle) => ({
         _id: vehicle._id,
@@ -257,7 +339,16 @@ export const performance = query({
         ? table.withIndex("by_branchId_and_day", (q) =>
             q.eq("branchId", branchId).gte("day", args.from).lte("day", args.to),
           )
-        : table.withIndex("by_day", (q) => q.gte("day", args.from).lte("day", args.to));
+        : staff.employee.workspaceId
+          ? table.withIndex("by_workspaceId_and_day", (q) =>
+              q
+                .eq("workspaceId", staff.employee.workspaceId)
+                .gte("day", args.from)
+                .lte("day", args.to),
+            )
+          : table.withIndex("by_day", (q) =>
+              q.gte("day", args.from).lte("day", args.to),
+            );
     const rows = await source.order("desc").take(3000);
     return { rows: summarise(rows), truncated: rows.length === 3000, everyone };
   },

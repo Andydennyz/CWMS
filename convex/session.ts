@@ -5,6 +5,7 @@ import { getUser, requireUser } from "./lib/access";
 import { logAudit } from "./lib/audit";
 import { nextNumber } from "./lib/counters";
 import { fail, optionalText, requireText } from "./lib/errors";
+import { createWorkspace } from "./lib/workspaces";
 import { EMAIL_PATTERN } from "./shared/customers";
 import { DEFAULT_ROLES, effectivePermissions } from "./shared/permissions";
 import { businessDay } from "./shared/time";
@@ -26,33 +27,74 @@ export const get = query({
     const user = await getUser(ctx);
     if (!user) return { status: "signed_out" as const };
 
-    const business = await ctx.db.query("businessSettings").first();
-    if (!business) return { status: "setup_required" as const };
-
     const employee = await ctx.db
       .query("employees")
       .withIndex("by_userId", (q) => q.eq("userId", user._id))
       .unique();
     if (!employee) {
+      if ((await ctx.db.query("businessSettings").take(1)).length === 0) {
+        return { status: "setup_required" as const };
+      }
       const invite = await findInvite(ctx);
-      return invite
-        ? { status: "invited" as const, businessName: business.name }
-        : { status: "no_access" as const, businessName: business.name, email: user.email };
+      if (invite) {
+        const inviteBusiness = invite.workspaceId
+          ? await ctx.db
+              .query("businessSettings")
+              .withIndex("by_workspaceId", (q) =>
+                q.eq("workspaceId", invite.workspaceId),
+              )
+              .first()
+          : await ctx.db.query("businessSettings").first();
+        return {
+          status: "invited" as const,
+          businessName: inviteBusiness?.name ?? "your workspace",
+        };
+      }
+      return {
+        status: "no_access" as const,
+        businessName: "This workspace",
+        email: user.email,
+      };
     }
+
+    const business = employee.workspaceId
+      ? await ctx.db
+          .query("businessSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("businessSettings").first();
+    if (!business) return { status: "setup_required" as const };
+
     if (employee.status !== "active") {
       return { status: "suspended" as const, businessName: business.name };
+    }
+    if (employee.workspaceId) {
+      const workspace = await ctx.db.get("workspaces", employee.workspaceId);
+      if (!workspace || workspace.status !== "active") {
+        return { status: "suspended" as const, businessName: business.name };
+      }
     }
     const role = await ctx.db.get("roles", employee.roleId);
     if (!role) return { status: "suspended" as const, businessName: business.name };
 
     const permissions = effectivePermissions(role);
-    const branches = await ctx.db.query("branches").take(100);
+    const branches = employee.workspaceId
+      ? await ctx.db
+          .query("branches")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", employee.workspaceId),
+          )
+          .take(100)
+      : await ctx.db.query("branches").take(100);
     return {
       status: "active" as const,
       employee: {
         _id: employee._id,
         fullName: employee.fullName,
         branchId: employee.branchId,
+        workspaceId: employee.workspaceId,
       },
       roleName: role.name,
       permissions,
@@ -87,7 +129,13 @@ export const setup = mutation({
     if (email && !EMAIL_PATTERN.test(email)) fail("BAD_REQUEST", "Enter a valid business email");
 
     const businessName = requireText(args.businessName, "Business name");
+    const workspaceId = await createWorkspace(ctx, {
+      name: businessName,
+      ownerEmail: user.email,
+      createdByUserId: user._id,
+    });
     await ctx.db.insert("businessSettings", {
+      workspaceId,
       name: businessName,
       phone: optionalText(args.businessPhone, "Business phone", 30),
       email,
@@ -95,6 +143,7 @@ export const setup = mutation({
       departments: ["Management", "Car Wash", "Carpet Cleaning", "Logistics", "Finance", "Support"],
     });
     const branchId = await ctx.db.insert("branches", {
+      workspaceId,
       name: requireText(args.branchName, "Branch name"),
       code: requireText(args.branchCode, "Branch code", 8).toUpperCase(),
       active: true,
@@ -102,13 +151,18 @@ export const setup = mutation({
 
     let ownerRoleId;
     for (const role of DEFAULT_ROLES) {
-      const roleId = await ctx.db.insert("roles", { ...role, system: true });
+      const roleId = await ctx.db.insert("roles", {
+        ...role,
+        workspaceId,
+        system: true,
+      });
       if (role.key === "super_admin") ownerRoleId = roleId;
     }
     if (!ownerRoleId) fail("NOT_FOUND", "Administrator role missing");
 
     const employeeId = await ctx.db.insert("employees", {
-      number: await nextNumber(ctx, "EMP"),
+      workspaceId,
+      number: await nextNumber(ctx, "EMP", workspaceId),
       fullName: requireText(args.ownerName, "Your name"),
       email: user.email?.toLowerCase(),
       roleId: ownerRoleId,
@@ -125,7 +179,13 @@ export const setup = mutation({
     if (!employee || !role) fail("NOT_FOUND", "Setup failed");
     await logAudit(
       ctx,
-      { user, employee, role, permissions: effectivePermissions(role) },
+      {
+        user,
+        employee,
+        role,
+        permissions: effectivePermissions(role),
+        workspaceBranchIds: [branchId],
+      },
       {
         action: "business.setup",
         entityType: "business",
@@ -155,7 +215,13 @@ export const acceptInvite = mutation({
     if (!role) fail("NOT_FOUND", "Your role no longer exists");
     await logAudit(
       ctx,
-      { user, employee: invite, role, permissions: effectivePermissions(role) },
+      {
+        user,
+        employee: invite,
+        role,
+        permissions: effectivePermissions(role),
+        workspaceBranchIds: invite.branchId ? [invite.branchId] : [],
+      },
       {
         action: "employee.joined",
         entityType: "employee",

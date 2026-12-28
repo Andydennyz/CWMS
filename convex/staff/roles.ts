@@ -17,7 +17,14 @@ export const list = query({
     if (!staff.permissions.some((p) => p === "staff.view" || p === "roles.manage")) {
       fail("FORBIDDEN", "Your role does not allow this");
     }
-    const roles = await ctx.db.query("roles").take(100);
+    const roles = staff.employee.workspaceId
+      ? await ctx.db
+          .query("roles")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .take(100)
+      : await ctx.db.query("roles").take(100);
     return roles.map((role) => {
       const permissions = effectivePermissions(role);
       return {
@@ -45,12 +52,20 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "roles.manage");
     const name = requireText(args.name, "Role name", 60);
-    const roles = await ctx.db.query("roles").take(100);
+    const roles = staff.employee.workspaceId
+      ? await ctx.db
+          .query("roles")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .take(100)
+      : await ctx.db.query("roles").take(100);
     if (roles.length >= 100) fail("BAD_REQUEST", "Role limit reached");
     if (roles.some((r) => r.name.toLowerCase() === name.toLowerCase())) {
       fail("CONFLICT", "A role with this name already exists");
     }
     const roleId = await ctx.db.insert("roles", {
+      workspaceId: staff.employee.workspaceId,
       key: name.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
       name,
       fullAccess: false,
@@ -73,6 +88,9 @@ export const updatePermissions = mutation({
     const staff = await requirePermission(ctx, "roles.manage");
     const role = await ctx.db.get("roles", args.roleId);
     if (!role) fail("NOT_FOUND", "Role not found");
+    if (staff.employee.workspaceId && role.workspaceId !== staff.employee.workspaceId) {
+      fail("NOT_FOUND", "Role not found");
+    }
     if (role.fullAccess) fail("FORBIDDEN", "Full access roles cannot be changed");
     if (role._id === staff.role._id) fail("FORBIDDEN", "You cannot change your own role");
     if (!canGrant(staff.permissions, effectivePermissions(role))) {

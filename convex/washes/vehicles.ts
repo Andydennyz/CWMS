@@ -1,6 +1,7 @@
 import { v, type Infer } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
-import { requirePermission } from "../lib/access";
+import { branchScope, requirePermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { washSettings } from "../lib/carWash";
 import { fail, optionalText, requireText } from "../lib/errors";
@@ -14,11 +15,15 @@ export const vehicleFields = v.object({
   size: v.string(),
 });
 
-export async function cleanVehicle(ctx: QueryCtx, input: Infer<typeof vehicleFields>) {
+export async function cleanVehicle(
+  ctx: QueryCtx,
+  input: Infer<typeof vehicleFields>,
+  workspaceId?: Id<"workspaces">,
+) {
   const plate = requireText(input.plate, "Registration number", 15).toUpperCase();
   const plateNormalized = normalizePlate(plate);
   if (plateNormalized.length < 3) fail("BAD_REQUEST", "Enter a valid registration number");
-  const { sizes } = await washSettings(ctx);
+  const { sizes } = await washSettings(ctx, workspaceId);
   if (!sizes.some((s) => s.key === input.size)) fail("BAD_REQUEST", "Choose a vehicle size");
   return {
     plate,
@@ -34,13 +39,24 @@ export async function cleanVehicle(ctx: QueryCtx, input: Infer<typeof vehicleFie
 export const findByPlate = query({
   args: { plate: v.string() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "washes.operate");
+    const staff = await requirePermission(ctx, "washes.operate");
     const plate = normalizePlate(args.plate);
     if (plate.length < 3) return null;
-    const vehicle = await ctx.db
-      .query("vehicles")
-      .withIndex("by_plateNormalized", (q) => q.eq("plateNormalized", plate))
-      .first();
+    const vehicle = staff.employee.workspaceId
+      ? await ctx.db
+          .query("vehicles")
+          .withIndex("by_workspaceId_and_plateNormalized", (q) =>
+            q
+              .eq("workspaceId", staff.employee.workspaceId)
+              .eq("plateNormalized", plate),
+          )
+          .first()
+      : await ctx.db
+          .query("vehicles")
+          .withIndex("by_plateNormalized", (q) =>
+            q.eq("plateNormalized", plate),
+          )
+          .first();
     if (!vehicle) return null;
     const customer = await ctx.db.get("customers", vehicle.customerId);
     const openJob = await ctx.db
@@ -64,13 +80,39 @@ export const add = mutation({
     const staff = await requirePermission(ctx, "washes.operate");
     const customer = await ctx.db.get("customers", args.customerId);
     if (!customer) fail("NOT_FOUND", "Customer not found");
-    const fields = await cleanVehicle(ctx, args.vehicle);
-    const taken = await ctx.db
-      .query("vehicles")
-      .withIndex("by_plateNormalized", (q) => q.eq("plateNormalized", fields.plateNormalized))
-      .first();
+    if (
+      staff.employee.workspaceId &&
+      customer.workspaceId !== staff.employee.workspaceId
+    ) {
+      fail("NOT_FOUND", "Customer not found");
+    }
+    branchScope(staff, customer.branchId);
+    const fields = await cleanVehicle(
+      ctx,
+      args.vehicle,
+      staff.employee.workspaceId,
+    );
+    const taken = staff.employee.workspaceId
+      ? await ctx.db
+          .query("vehicles")
+          .withIndex("by_workspaceId_and_plateNormalized", (q) =>
+            q
+              .eq("workspaceId", staff.employee.workspaceId)
+              .eq("plateNormalized", fields.plateNormalized),
+          )
+          .first()
+      : await ctx.db
+          .query("vehicles")
+          .withIndex("by_plateNormalized", (q) =>
+            q.eq("plateNormalized", fields.plateNormalized),
+          )
+          .first();
     if (taken) fail("CONFLICT", `${fields.plate} is already registered`);
-    const vehicleId = await ctx.db.insert("vehicles", { ...fields, customerId: args.customerId });
+    const vehicleId = await ctx.db.insert("vehicles", {
+      ...fields,
+      workspaceId: staff.employee.workspaceId,
+      customerId: args.customerId,
+    });
     await logAudit(ctx, staff, {
       action: "vehicle.created",
       entityType: "vehicle",

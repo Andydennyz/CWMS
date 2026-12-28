@@ -54,4 +54,102 @@ describe("platform administrator access", () => {
       "Please sign in",
     );
   });
+
+  it("creates and manages workspaces and tenant CRM for platform admins", async () => {
+    const t = convexTest(schema, modules);
+    const admin = t.withIdentity({
+      tokenIdentifier: "test|platform-owner",
+      subject: "platform-owner",
+      email: "andywesonga@gmail.com",
+      emailVerified: true,
+    });
+    const workspaceId = await admin.mutation(
+      api.platformAdmin.createWorkspace,
+      {
+        name: "Shine Car Wash",
+        ownerName: "Tenant Owner",
+        ownerEmail: "tenant@example.com",
+        branchName: "Main",
+        branchCode: "MN",
+        currency: "KES",
+      },
+    );
+    const details = await admin.query(api.platformAdmin.getWorkspace, {
+      workspaceId,
+    });
+    expect(details?.business?.name).toBe("Shine Car Wash");
+    expect(details?.branches).toHaveLength(1);
+
+    const ownerInvite = await t.run(async (ctx) =>
+      ctx.db
+        .query("employees")
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+        .first(),
+    );
+    expect(ownerInvite?.email).toBe("tenant@example.com");
+    expect(ownerInvite?.userId).toBeUndefined();
+
+    const customerId = await t.run(async (ctx) => {
+      const branchId = details!.branches[0]._id;
+      return await ctx.db.insert("customers", {
+        workspaceId,
+        number: "CUS-00001",
+        fullName: "Tenant Customer",
+        sortName: "tenant customer",
+        phone: "0712345678",
+        phoneNormalized: "254712345678",
+        category: "individual",
+        preferredChannel: "sms",
+        status: "active",
+        branchId,
+        registeredAt: new Date().toISOString(),
+      });
+    });
+    const customers = await admin.query(
+      api.platformAdmin.listWorkspaceCustomers,
+      {
+        workspaceId,
+        paginationOpts: { numItems: 10, cursor: null },
+      },
+    );
+    expect(customers.page.map((customer) => customer._id)).toContain(customerId);
+
+    await admin.mutation(api.platformAdmin.setWorkspaceStatus, {
+      workspaceId,
+      status: "suspended",
+      reason: "Account review",
+    });
+    await admin.mutation(api.platformAdmin.setWorkspaceStatus, {
+      workspaceId,
+      status: "suspended",
+    });
+    await admin.mutation(api.platformAdmin.setWorkspaceStatus, {
+      workspaceId,
+      status: "active",
+      reason: "Review complete",
+    });
+    const audit = await admin.query(api.platformAdmin.listAuditLog, {
+      paginationOpts: { numItems: 10, cursor: null },
+      workspaceId,
+    });
+    expect(audit.page.map((row) => row.action)).toEqual([
+      "workspace.restored",
+      "workspace.suspended",
+      "workspace.created",
+    ]);
+
+    const otherUser = t.withIdentity({
+      tokenIdentifier: "test|tenant",
+      subject: "tenant",
+      email: "tenant@example.com",
+      emailVerified: true,
+    });
+    await expect(
+      otherUser.mutation(api.platformAdmin.setWorkspaceStatus, {
+        workspaceId,
+        status: "suspended",
+        reason: "Unauthorized",
+      }),
+    ).rejects.toThrow("not a platform administrator");
+  });
 });

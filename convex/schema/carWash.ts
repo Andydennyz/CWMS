@@ -64,6 +64,7 @@ export const paymentStatus = v.union(
 
 export const carWashTables = {
   vehicles: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     customerId: v.id("customers"),
     plate: v.string(),
     plateNormalized: v.string(),
@@ -73,9 +74,14 @@ export const carWashTables = {
     size: v.string(),
   })
     .index("by_plateNormalized", ["plateNormalized"])
+    .index("by_workspaceId_and_plateNormalized", [
+      "workspaceId",
+      "plateNormalized",
+    ])
     .index("by_customerId", ["customerId"]),
 
   washServices: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     name: v.string(),
     description: v.optional(v.string()),
     kind: serviceKind,
@@ -87,30 +93,41 @@ export const carWashTables = {
     commissionType: serviceCommission,
     commissionValue: v.number(),
     active: v.boolean(),
-  }),
+  })
+    // Keep creation-time ordering for service lists; the compound index orders by name.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId", ["workspaceId"])
+    .index("by_workspaceId_and_name", ["workspaceId", "name"]),
 
   washBays: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     branchId: v.id("branches"),
     name: v.string(),
     maintenance: v.boolean(),
     // Set while a job holds the bay; this is what prevents double assignment.
     currentJobId: v.optional(v.id("washJobs")),
-  }).index("by_branchId", ["branchId"]),
+  })
+    .index("by_branchId", ["branchId"])
+    .index("by_workspaceId", ["workspaceId"]),
 
-  // Single row; defaults apply until an administrator saves changes.
   washSettings: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     stages: v.array(stageValidator),
     sizes: v.array(sizeValidator),
     commission: commissionSchemeValidator,
-  }),
+  }).index("by_workspaceId", ["workspaceId"]),
 
   washCommissionRates: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     employeeId: v.id("employees"),
     mode: commissionRateMode,
     value: v.number(),
-  }).index("by_employeeId", ["employeeId"]),
+  })
+    .index("by_employeeId", ["employeeId"])
+    .index("by_workspaceId", ["workspaceId"]),
 
   washJobs: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     number: v.string(),
     branchId: v.id("branches"),
     customerId: v.id("customers"),
@@ -155,6 +172,11 @@ export const carWashTables = {
     cancelReason: v.optional(v.string()),
   })
     .index("by_number", ["number"])
+    .index("by_workspaceId_and_number", ["workspaceId", "number"])
+    // Workspace job history and open-job queries use creation-time ordering.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId", ["workspaceId"])
+    .index("by_workspaceId_and_status", ["workspaceId", "status"])
     .index("by_status_and_branchId", ["status", "branchId"])
     .index("by_branchId_and_arrivedAt", ["branchId", "arrivedAt"])
     // Keep creation-time ordering for existing branch job lists.
@@ -169,6 +191,7 @@ export const carWashTables = {
 
   // One row per released job: the source for performance and commission.
   washWork: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     employeeId: v.id("employees"),
     employeeName: v.string(),
     jobId: v.id("washJobs"),
@@ -179,6 +202,7 @@ export const carWashTables = {
     rating: v.optional(v.number()),
   })
     .index("by_day", ["day"])
+    .index("by_workspaceId_and_day", ["workspaceId", "day"])
     .index("by_branchId_and_day", ["branchId", "day"])
     .index("by_employeeId_and_day", ["employeeId", "day"]),
 };

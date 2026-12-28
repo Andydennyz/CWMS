@@ -8,8 +8,15 @@ import { CURRENCIES, EMAIL_PATTERN } from "../shared/customers";
 export const get = query({
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, "settings.manage");
-    return await ctx.db.query("businessSettings").first();
+    const staff = await requirePermission(ctx, "settings.manage");
+    return staff.employee.workspaceId
+      ? await ctx.db
+          .query("businessSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("businessSettings").first();
   },
 });
 
@@ -24,7 +31,14 @@ export const update = mutation({
   },
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "settings.manage");
-    const existing = await ctx.db.query("businessSettings").first();
+    const existing = staff.employee.workspaceId
+      ? await ctx.db
+          .query("businessSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("businessSettings").first();
     if (!existing) fail("NOT_FOUND", "Business is not set up");
 
     const email = optionalText(args.email, "Email");

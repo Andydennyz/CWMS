@@ -93,7 +93,14 @@ export const workspace = query({
           q.eq("branchId", args.branchId),
         )
         .take(500),
-      ctx.db.query("washServices").take(200),
+      staff.employee.workspaceId
+        ? ctx.db
+            .query("washServices")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+            .take(200)
+        : ctx.db.query("washServices").take(200),
       ctx.db
         .query("carpetWorkflowSettings")
         .withIndex("by_branchId", (q) => q.eq("branchId", args.branchId))
@@ -104,7 +111,14 @@ export const workspace = query({
           q.eq("branchId", args.branchId),
         )
         .take(300),
-      ctx.db.query("businessSettings").first(),
+      staff.employee.workspaceId
+        ? ctx.db
+            .query("businessSettings")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+            .first()
+        : ctx.db.query("businessSettings").first(),
     ]);
     const supplierNames = new Map(
       suppliers.map((supplier) => [supplier._id, supplier.name]),
@@ -339,7 +353,12 @@ export const saveConsumptionRule = mutation({
         fail("BAD_REQUEST", "Choose a car-wash service for this rule");
       }
       const service = await ctx.db.get("washServices", args.washServiceId);
-      if (!service || !service.active) {
+      if (
+        !service ||
+        !service.active ||
+        (staff.employee.workspaceId &&
+          service.workspaceId !== staff.employee.workspaceId)
+      ) {
         fail("BAD_REQUEST", "Choose an active car-wash service or package");
       }
       washServiceId = service._id;
@@ -459,7 +478,7 @@ export const createPurchaseOrder = mutation({
         unitCostCents: cents(item.unitCostCents, "Unit cost"),
       });
     }
-    const number = await nextNumber(ctx, "PO");
+    const number = await nextNumber(ctx, "PO", staff.employee.workspaceId);
     const createdAt = new Date().toISOString();
     const orderId = await ctx.db.insert("inventoryPurchaseOrders", {
       number,

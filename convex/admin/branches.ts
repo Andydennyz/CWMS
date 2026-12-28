@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
-import { requirePermission } from "../lib/access";
+import { branchScope, requirePermission } from "../lib/access";
 import { diffFields, logAudit } from "../lib/audit";
 import { fail, optionalText, requireText } from "../lib/errors";
 
@@ -8,7 +8,14 @@ export const list = query({
   args: {},
   handler: async (ctx) => {
     const viewer = await requirePermission(ctx, "branches.manage");
-    const everyBranch = await ctx.db.query("branches").take(100);
+    const everyBranch = viewer.employee.workspaceId
+      ? await ctx.db
+          .query("branches")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", viewer.employee.workspaceId),
+          )
+          .take(100)
+      : await ctx.db.query("branches").take(100);
     const branches = viewer.permissions.includes("branches.all")
       ? everyBranch
       : everyBranch.filter((branch) => branch._id === viewer.employee.branchId);
@@ -43,18 +50,33 @@ export const save = mutation({
   },
   handler: async (ctx, { branchId, ...args }) => {
     const staff = await requirePermission(ctx, "branches.manage");
+    if (branchId) branchScope(staff, branchId);
     if (!staff.permissions.includes("branches.all") && branchId !== staff.employee.branchId) {
       fail("FORBIDDEN", "You can only edit your own branch");
     }
     const code = requireText(args.code, "Branch code", 8).toUpperCase();
-    const sameCode = await ctx.db
-      .query("branches")
-      .withIndex("by_code", (q) => q.eq("code", code))
-      .first();
+    const sameCode = staff.employee.workspaceId
+      ? await ctx.db
+          .query("branches")
+          .withIndex("by_workspaceId_and_code", (q) =>
+            q
+              .eq("workspaceId", staff.employee.workspaceId)
+              .eq("code", code),
+          )
+          .first()
+      : await ctx.db
+          .query("branches")
+          .withIndex("by_code", (q) => q.eq("code", code))
+          .first();
     if (sameCode && sameCode._id !== branchId) fail("CONFLICT", "Another branch uses this code");
     if (args.managerId) {
       const manager = await ctx.db.get("employees", args.managerId);
-      if (!manager || manager.branchId !== branchId) {
+      if (
+        !manager ||
+        manager.branchId !== branchId ||
+        (staff.employee.workspaceId &&
+          manager.workspaceId !== staff.employee.workspaceId)
+      ) {
         fail("BAD_REQUEST", "The manager must belong to this branch");
       }
     }
@@ -68,7 +90,13 @@ export const save = mutation({
     };
 
     if (!branchId) {
-      const id = await ctx.db.insert("branches", fields);
+      if (staff.workspaceBranchIds.length >= 100) {
+        fail("BAD_REQUEST", "This workspace has reached the 100-branch limit");
+      }
+      const id = await ctx.db.insert("branches", {
+        ...fields,
+        workspaceId: staff.employee.workspaceId,
+      });
       await logAudit(ctx, staff, {
         action: "branch.created",
         entityType: "branch",
@@ -82,7 +110,14 @@ export const save = mutation({
     const existing = await ctx.db.get("branches", branchId);
     if (!existing) fail("NOT_FOUND", "Branch not found");
     if (existing.active && !fields.active) {
-      const branches = await ctx.db.query("branches").take(100);
+      const branches = staff.employee.workspaceId
+        ? await ctx.db
+            .query("branches")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+            .take(100)
+        : await ctx.db.query("branches").take(100);
       if (branches.filter((b) => b.active).length <= 1) {
         fail("BAD_REQUEST", "At least one branch must stay active");
       }

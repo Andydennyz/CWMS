@@ -51,7 +51,7 @@ export const record = mutation({
       }
     }
 
-    const number = await nextNumber(ctx, "RCT");
+    const number = await nextNumber(ctx, "RCT", staff.employee.workspaceId);
     const receivedAt = new Date().toISOString();
     const day = businessDay(new Date(receivedAt));
     await ctx.db.insert("payments", {
@@ -71,7 +71,7 @@ export const record = mutation({
     await saveJob(ctx, job, { paidCents: job.paidCents + args.amountCents });
     await recordDay(ctx, "washRevenueCents", job.branchId, day, args.amountCents);
     await logJob(ctx, staff, job, "payment",
-      `${number} ${await moneyText(ctx, args.amountCents)} by ${PAYMENT_METHODS[args.method]}`);
+      `${number} ${await moneyText(ctx, args.amountCents, staff.employee.workspaceId)} by ${PAYMENT_METHODS[args.method]}`);
     return number;
   },
 });
@@ -95,7 +95,7 @@ export const reverse = mutation({
     await saveJob(ctx, job, { paidCents: job.paidCents - payment.amountCents });
     await recordDay(ctx, "washRevenueCents", job.branchId, payment.day, -payment.amountCents);
     await logJob(ctx, staff, job, "payment_reversed",
-      `Reversed ${payment.number} (${await moneyText(ctx, payment.amountCents)}): ${reason}`);
+      `Reversed ${payment.number} (${await moneyText(ctx, payment.amountCents, staff.employee.workspaceId)}): ${reason}`);
     return null;
   },
 });

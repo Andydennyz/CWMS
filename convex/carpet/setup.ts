@@ -55,7 +55,14 @@ export const configuration = query({
         .query("carpetSettings")
         .withIndex("by_branchId", (q) => q.eq("branchId", args.branchId))
         .unique(),
-      ctx.db.query("businessSettings").first(),
+      staff.employee.workspaceId
+        ? ctx.db
+            .query("businessSettings")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+            .first()
+        : ctx.db.query("businessSettings").first(),
     ]);
     return {
       rules: rules.sort(

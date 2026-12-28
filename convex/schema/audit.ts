@@ -10,6 +10,7 @@ export const auditChange = v.object({
 export const auditTables = {
   // Append only: no function updates or deletes these rows.
   auditLogs: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     actorUserId: v.id("users"),
     actorName: v.string(),
     action: v.string(),
@@ -21,5 +22,6 @@ export const auditTables = {
     at: v.string(),
   })
     .index("by_entityType_and_entityId", ["entityType", "entityId"])
-    .index("by_branchId", ["branchId"]),
+    .index("by_branchId", ["branchId"])
+    .index("by_workspaceId", ["workspaceId"]),
 };

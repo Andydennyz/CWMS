@@ -42,6 +42,7 @@ export const carpetTables = {
   }).index("by_branchId", ["branchId"]),
 
   carpetOrders: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     number: v.string(),
     branchId: v.id("branches"),
     customerId: v.id("customers"),
@@ -77,6 +78,10 @@ export const carpetTables = {
     createdByName: v.string(),
   })
     .index("by_number", ["number"])
+    .index("by_workspaceId_and_number", ["workspaceId", "number"])
+    // Workspace order lists use creation-time ordering; the compound index orders by number.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId", ["workspaceId"])
     .index("by_branchId_and_createdAt", ["branchId", "createdAt"])
     // Keep creation-time ordering for the carpet order list.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
@@ -100,6 +105,7 @@ export const carpetTables = {
     .index("by_branchId_and_receivedAt", ["branchId", "receivedAt"]),
 
   carpets: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     trackingNumber: v.string(),
     orderId: v.id("carpetOrders"),
     branchId: v.id("branches"),
@@ -132,6 +138,13 @@ export const carpetTables = {
     createdAt: v.string(),
   })
     .index("by_trackingNumber", ["trackingNumber"])
+    .index("by_workspaceId_and_trackingNumber", [
+      "workspaceId",
+      "trackingNumber",
+    ])
+    // Migration batches scan workspace carpets in creation-time order.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId", ["workspaceId"])
     .index("by_orderId", ["orderId"])
     // Keep creation-time ordering for the processing list; the compound index
     // orders by stageKey and therefore cannot provide the same pagination order.

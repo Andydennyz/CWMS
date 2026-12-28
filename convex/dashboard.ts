@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { branchScope, requirePermission } from "./lib/access";
 import {
@@ -18,13 +19,26 @@ async function dailyRows(
   scope: string,
   from: string,
   to: string,
+  workspaceId?: Id<"workspaces">,
 ) {
-  return await ctx.db
-    .query("dailyStats")
-    .withIndex("by_metric_and_scope_and_day", (q) =>
-      q.eq("metric", metric).eq("scope", scope).gte("day", from).lte("day", to),
-    )
-    .take(400);
+  return workspaceId
+    ? await ctx.db
+        .query("dailyStats")
+        .withIndex("by_workspaceId_and_metric_and_scope_and_day", (q) =>
+          q
+            .eq("workspaceId", workspaceId)
+            .eq("metric", metric)
+            .eq("scope", scope)
+            .gte("day", from)
+            .lte("day", to),
+        )
+        .take(400)
+    : await ctx.db
+        .query("dailyStats")
+        .withIndex("by_metric_and_scope_and_day", (q) =>
+          q.eq("metric", metric).eq("scope", scope).gte("day", from).lte("day", to),
+        )
+        .take(400);
 }
 
 const sum = (rows: Array<{ value: number }>) => rows.reduce((total, row) => total + row.value, 0);
@@ -34,21 +48,22 @@ async function washFigures(
   scope: string,
   days: string[],
   previous: { from: string; to: string },
+  workspaceId?: Id<"workspaces">,
 ) {
   const from = days[0];
   const to = days[days.length - 1];
-  const revenue = await dailyRows(ctx, "washRevenueCents", scope, from, to);
+  const revenue = await dailyRows(ctx, "washRevenueCents", scope, from, to, workspaceId);
   const byDay = new Map(revenue.map((row) => [row.day, row.value]));
   const today = businessDay(new Date());
   return {
     revenueCents: sum(revenue),
     previousRevenueCents: sum(
-      await dailyRows(ctx, "washRevenueCents", scope, previous.from, previous.to),
+      await dailyRows(ctx, "washRevenueCents", scope, previous.from, previous.to, workspaceId),
     ),
-    todayRevenueCents: sum(await dailyRows(ctx, "washRevenueCents", scope, today, today)),
-    checkedIn: sum(await dailyRows(ctx, "washJobs", scope, from, to)),
-    completed: sum(await dailyRows(ctx, "washCompleted", scope, from, to)),
-    owingCents: await readCounter(ctx, washOwingKey(scope)),
+    todayRevenueCents: sum(await dailyRows(ctx, "washRevenueCents", scope, today, today, workspaceId)),
+    checkedIn: sum(await dailyRows(ctx, "washJobs", scope, from, to, workspaceId)),
+    completed: sum(await dailyRows(ctx, "washCompleted", scope, from, to, workspaceId)),
+    owingCents: await readCounter(ctx, washOwingKey(scope), workspaceId),
     trend: days.map((day) => ({ day, revenueCents: byDay.get(day) ?? 0 })),
   };
 }
@@ -70,8 +85,22 @@ export const overview = query({
     if (length > 366) fail("BAD_REQUEST", "Choose a range of one year or less");
 
     const before = { from: addDays(args.from, -length), to: addDays(args.from, -1) };
-    const current = await dailyRows(ctx, "newCustomers", scope, args.from, args.to);
-    const previous = await dailyRows(ctx, "newCustomers", scope, before.from, before.to);
+    const current = await dailyRows(
+      ctx,
+      "newCustomers",
+      scope,
+      args.from,
+      args.to,
+      staff.employee.workspaceId,
+    );
+    const previous = await dailyRows(
+      ctx,
+      "newCustomers",
+      scope,
+      before.from,
+      before.to,
+      staff.employee.workspaceId,
+    );
     const byDay = new Map(current.map((row) => [row.day, row.value]));
     const days = Array.from({ length }, (_, index) => addDays(args.from, index));
     const trend = days.map((day) => ({ day, count: byDay.get(day) ?? 0 }));
@@ -79,14 +108,27 @@ export const overview = query({
     const categories = await Promise.all(
       Object.keys(CUSTOMER_CATEGORIES).map(async (category) => ({
         category,
-        count: await readCounter(ctx, customerCategoryKey(scope, category)),
+        count: await readCounter(
+          ctx,
+          customerCategoryKey(scope, category),
+          staff.employee.workspaceId,
+        ),
       })),
     );
 
-    const employees = await ctx.db
-      .query("employees")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .take(1000);
+    const employees = staff.employee.workspaceId
+      ? await ctx.db
+          .query("employees")
+          .withIndex("by_workspaceId_and_status", (q) =>
+            q
+              .eq("workspaceId", staff.employee.workspaceId)
+              .eq("status", "active"),
+          )
+          .take(1000)
+      : await ctx.db
+          .query("employees")
+          .withIndex("by_status", (q) => q.eq("status", "active"))
+          .take(1000);
 
     const recent = !staff.permissions.includes("customers.view")
       ? []
@@ -96,11 +138,29 @@ export const overview = query({
             .withIndex("by_branchId", (q) => q.eq("branchId", branchId))
             .order("desc")
             .take(6)
-        : await ctx.db.query("customers").order("desc").take(6);
+        : staff.employee.workspaceId
+          ? await ctx.db
+              .query("customers")
+              .withIndex("by_workspaceId", (q) =>
+                q.eq("workspaceId", staff.employee.workspaceId),
+              )
+              .order("desc")
+              .take(6)
+          : await ctx.db.query("customers").order("desc").take(6);
 
     return {
-      wash: await washFigures(ctx, scope, days, before),
-      totalCustomers: await readCounter(ctx, customerTotalKey(scope)),
+      wash: await washFigures(
+        ctx,
+        scope,
+        days,
+        before,
+        staff.employee.workspaceId,
+      ),
+      totalCustomers: await readCounter(
+        ctx,
+        customerTotalKey(scope),
+        staff.employee.workspaceId,
+      ),
       newCustomers: trend.reduce((total, row) => total + row.count, 0),
       previousNewCustomers: sum(previous),
       activeStaff: employees.filter((e) => !branchId || e.branchId === branchId).length,

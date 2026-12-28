@@ -53,6 +53,12 @@ async function resolveCustomer(
   }
   const customer = await ctx.db.get("customers", customerId);
   if (!customer) fail("NOT_FOUND", "Customer not found");
+  if (
+    staff.employee.workspaceId &&
+    customer.workspaceId !== staff.employee.workspaceId
+  ) {
+    fail("NOT_FOUND", "Customer not found");
+  }
   if (customer.status === "blocked")
     fail("FORBIDDEN", `${customer.fullName} is blocked`);
   return customer;
@@ -243,9 +249,10 @@ export const create = mutation({
       "Delivery location",
       300,
     );
-    const number = await nextNumber(ctx, "CPO");
+    const number = await nextNumber(ctx, "CPO", staff.employee.workspaceId);
     const createdAt = new Date().toISOString();
     const orderId = await ctx.db.insert("carpetOrders", {
+      workspaceId: staff.employee.workspaceId,
       number,
       branchId: args.branchId,
       customerId: customer._id,
@@ -271,8 +278,13 @@ export const create = mutation({
     });
 
     for (const item of prepared) {
-      const trackingNumber = await nextNumber(ctx, "CAR");
+      const trackingNumber = await nextNumber(
+        ctx,
+        "CAR",
+        staff.employee.workspaceId,
+      );
       const carpetId = await ctx.db.insert("carpets", {
+        workspaceId: staff.employee.workspaceId,
         trackingNumber,
         orderId,
         branchId: args.branchId,

@@ -76,7 +76,14 @@ export const getPublic = query({
         .query("carpets")
         .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
         .take(30),
-      ctx.db.query("businessSettings").first(),
+      order.workspaceId
+        ? ctx.db
+            .query("businessSettings")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", order.workspaceId),
+            )
+            .first()
+        : ctx.db.query("businessSettings").first(),
     ]);
     return {
       number: order.number,

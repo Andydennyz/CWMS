@@ -19,16 +19,23 @@ import { CORE_STAGES, DEFAULT_STAGES } from "../shared/carWash";
 export const settings = query({
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, "washes.view");
-    return await washSettings(ctx);
+    const staff = await requirePermission(ctx, "washes.view");
+    return await washSettings(ctx, staff.employee.workspaceId);
   },
 });
 
 export const services = query({
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, "washes.view");
-    const rows = await ctx.db.query("washServices").take(200);
+    const staff = await requirePermission(ctx, "washes.view");
+    const rows = staff.employee.workspaceId
+      ? await ctx.db
+          .query("washServices")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .take(200)
+      : await ctx.db.query("washServices").take(200);
     return rows.sort((a, b) => a.name.localeCompare(b.name));
   },
 });
@@ -72,7 +79,7 @@ export const saveService = mutation({
     if (!Number.isInteger(args.durationMinutes) || args.durationMinutes < 0 || args.durationMinutes > 1440) {
       fail("BAD_REQUEST", "Enter the duration in minutes");
     }
-    const { sizes } = await washSettings(ctx);
+    const { sizes } = await washSettings(ctx, staff.employee.workspaceId);
     const sizePrices = Object.fromEntries(
       Object.entries(args.sizePrices ?? {})
         .filter(([key]) => sizes.some((s) => s.key === key))
@@ -81,10 +88,27 @@ export const saveService = mutation({
     if (args.pricing === "by_size" && Object.keys(sizePrices).length === 0) {
       fail("BAD_REQUEST", "Enter a price for at least one vehicle size");
     }
-    const all = await ctx.db.query("washServices").take(200);
+    const all = staff.employee.workspaceId
+      ? await ctx.db
+          .query("washServices")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .take(200)
+      : await ctx.db.query("washServices").take(200);
     if (!serviceId && all.length >= 200) fail("BAD_REQUEST", "The catalogue is limited to 200 entries");
     if (all.some((s) => s._id !== serviceId && s.name.toLowerCase() === name.toLowerCase())) {
       fail("CONFLICT", "A service with this name already exists");
+    }
+    for (const includedServiceId of args.includes) {
+      const includedService = await ctx.db.get("washServices", includedServiceId);
+      if (
+        !includedService ||
+        (staff.employee.workspaceId &&
+          includedService.workspaceId !== staff.employee.workspaceId)
+      ) {
+        fail("BAD_REQUEST", "Package items must belong to this workspace");
+      }
     }
     const fields = {
       name,
@@ -101,11 +125,21 @@ export const saveService = mutation({
     };
     let id: Id<"washServices">;
     if (serviceId) {
-      if (!(await ctx.db.get("washServices", serviceId))) fail("NOT_FOUND", "Service not found");
+      const existing = await ctx.db.get("washServices", serviceId);
+      if (
+        !existing ||
+        (staff.employee.workspaceId &&
+          existing.workspaceId !== staff.employee.workspaceId)
+      ) {
+        fail("NOT_FOUND", "Service not found");
+      }
       await ctx.db.patch("washServices", serviceId, fields);
       id = serviceId;
     } else {
-      id = await ctx.db.insert("washServices", fields);
+      id = await ctx.db.insert("washServices", {
+        ...fields,
+        workspaceId: staff.employee.workspaceId,
+      });
     }
     await logAudit(ctx, staff, {
       action: serviceId ? "washService.updated" : "washService.created",
@@ -146,6 +180,7 @@ export const saveBay = mutation({
     } else {
       if (siblings.length >= 50) fail("BAD_REQUEST", "A branch can have up to 50 bays");
       await ctx.db.insert("washBays", {
+        workspaceId: staff.employee.workspaceId,
         branchId: args.branchId,
         name,
         maintenance: args.maintenance,
@@ -163,12 +198,25 @@ export const saveBay = mutation({
 });
 
 /** A removed stage must not strand vehicles that are still in it. */
-async function assertStagesUnused(ctx: MutationCtx, keys: string[]) {
+async function assertStagesUnused(
+  ctx: MutationCtx,
+  keys: string[],
+  workspaceId?: Id<"workspaces">,
+) {
   if (keys.length === 0) return;
-  const open = await ctx.db
-    .query("washJobs")
-    .withIndex("by_status_and_branchId", (q) => q.eq("status", "open"))
-    .take(500);
+  const open = workspaceId
+    ? await ctx.db
+        .query("washJobs")
+          .withIndex("by_workspaceId_and_status", (q) =>
+            q.eq("workspaceId", workspaceId).eq("status", "open"),
+        )
+        .take(500)
+    : await ctx.db
+        .query("washJobs")
+        .withIndex("by_status_and_branchId", (q) =>
+          q.eq("status", "open"),
+        )
+        .take(500);
   const busy = open.find((job) => keys.includes(job.stage));
   if (busy) fail("CONFLICT", `${busy.plate} is in a stage you are removing or turning off`);
 }
@@ -181,7 +229,7 @@ export const saveSettings = mutation({
   },
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "washes.configure");
-    const current = await washSettings(ctx);
+    const current = await washSettings(ctx, staff.employee.workspaceId);
 
     const stages = args.stages.map((stage) => ({
       key: stage.key,
@@ -208,6 +256,7 @@ export const saveSettings = mutation({
       current.stages
         .filter((old) => !stages.some((s) => s.key === old.key && s.enabled))
         .map((s) => s.key),
+      staff.employee.workspaceId,
     );
 
     const sizes = args.sizes.map((size) => ({
@@ -223,9 +272,22 @@ export const saveSettings = mutation({
       percentBps: cleanRate(args.commission.percentBps, "percent"),
       perVehicleCents: cleanCents(args.commission.perVehicleCents, "Commission"),
     };
-    const row = await ctx.db.query("washSettings").first();
-    if (row) await ctx.db.replace("washSettings", row._id, { stages, sizes, commission });
-    else await ctx.db.insert("washSettings", { stages, sizes, commission });
+    const row = staff.employee.workspaceId
+      ? await ctx.db
+          .query("washSettings")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .first()
+      : await ctx.db.query("washSettings").first();
+    const settings = {
+      workspaceId: staff.employee.workspaceId,
+      stages,
+      sizes,
+      commission,
+    };
+    if (row) await ctx.db.replace("washSettings", row._id, settings);
+    else await ctx.db.insert("washSettings", settings);
     await logAudit(ctx, staff, {
       action: "washSettings.updated",
       entityType: "washSettings",
@@ -239,8 +301,15 @@ export const saveSettings = mutation({
 export const commissionRates = query({
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, "washes.configure");
-    return await ctx.db.query("washCommissionRates").take(500);
+    const staff = await requirePermission(ctx, "washes.configure");
+    return staff.employee.workspaceId
+      ? await ctx.db
+          .query("washCommissionRates")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", staff.employee.workspaceId),
+          )
+          .take(500)
+      : await ctx.db.query("washCommissionRates").take(500);
   },
 });
 
@@ -255,6 +324,12 @@ export const setCommissionRate = mutation({
     const staff = await requirePermission(ctx, "washes.configure");
     const employee = await ctx.db.get("employees", args.employeeId);
     if (!employee) fail("NOT_FOUND", "Employee not found");
+    if (
+      staff.employee.workspaceId &&
+      employee.workspaceId !== staff.employee.workspaceId
+    ) {
+      fail("NOT_FOUND", "Employee not found");
+    }
     if (employee.branchId) branchScope(staff, employee.branchId);
     const existing = await ctx.db
       .query("washCommissionRates")
@@ -265,7 +340,12 @@ export const setCommissionRate = mutation({
     } else {
       const fields = { mode: args.mode, value: cleanRate(args.value, args.mode) };
       if (existing) await ctx.db.patch("washCommissionRates", existing._id, fields);
-      else await ctx.db.insert("washCommissionRates", { employeeId: args.employeeId, ...fields });
+      else
+        await ctx.db.insert("washCommissionRates", {
+          workspaceId: staff.employee.workspaceId,
+          employeeId: args.employeeId,
+          ...fields,
+        });
     }
     await logAudit(ctx, staff, {
       action: "employee.commission_changed",
@@ -288,7 +368,14 @@ export const bays = query({
           .query("washBays")
           .withIndex("by_branchId", (q) => q.eq("branchId", branchId))
           .take(50)
-      : await ctx.db.query("washBays").take(200);
+      : staff.employee.workspaceId
+        ? await ctx.db
+            .query("washBays")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+            .take(200)
+        : await ctx.db.query("washBays").take(200);
     return rows.map((bay) => ({
       _id: bay._id,
       branchId: bay.branchId,

@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as PlatformAdminRouteImport } from './routes/platform-admin'
 import { Route as AppCarpetCleaningRouteImport } from './routes/_app/carpet-cleaning'
 import { Route as AppFinanceRouteImport } from './routes/_app/finance'
 import { Route as AppInventoryRouteImport } from './routes/_app/inventory'
@@ -43,6 +44,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlatformAdminRoute = PlatformAdminRouteImport.update({
+  id: '/platform-admin',
+  path: '/platform-admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppCarpetCleaningRoute = AppCarpetCleaningRouteImport.update({
@@ -168,6 +174,7 @@ const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/platform-admin': typeof PlatformAdminRoute
   '/carpet-cleaning': typeof AppCarpetCleaningRoute
   '/finance': typeof AppFinanceRoute
   '/inventory': typeof AppInventoryRoute
@@ -195,6 +202,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/platform-admin': typeof PlatformAdminRoute
   '/carpet-cleaning': typeof AppCarpetCleaningRoute
   '/finance': typeof AppFinanceRoute
   '/inventory': typeof AppInventoryRoute
@@ -224,6 +232,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/platform-admin': typeof PlatformAdminRoute
   '/_app/carpet-cleaning': typeof AppCarpetCleaningRoute
   '/_app/finance': typeof AppFinanceRoute
   '/_app/inventory': typeof AppInventoryRoute
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/platform-admin'
     | '/carpet-cleaning'
     | '/finance'
     | '/inventory'
@@ -280,6 +290,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/platform-admin'
     | '/carpet-cleaning'
     | '/finance'
     | '/inventory'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/platform-admin'
     | '/_app/carpet-cleaning'
     | '/_app/finance'
     | '/_app/inventory'
@@ -337,6 +349,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  PlatformAdminRoute: typeof PlatformAdminRoute
   ApiCarpetDeliveryProofsRoute: typeof ApiCarpetDeliveryProofsRoute
   ApiCarpetPhotosRoute: typeof ApiCarpetPhotosRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -360,6 +373,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/platform-admin': {
+      id: '/platform-admin'
+      path: '/platform-admin'
+      fullPath: '/platform-admin'
+      preLoaderRoute: typeof PlatformAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/carpet-cleaning': {
@@ -578,6 +598,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  PlatformAdminRoute: PlatformAdminRoute,
   ApiCarpetDeliveryProofsRoute: ApiCarpetDeliveryProofsRoute,
   ApiCarpetPhotosRoute: ApiCarpetPhotosRoute,
   AuthCallbackRoute: AuthCallbackRoute,

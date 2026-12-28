@@ -9,7 +9,13 @@ export const list = query({
     const branchId = branchScope(staff);
     const rows = branchId
       ? ctx.db.query("auditLogs").withIndex("by_branchId", (q) => q.eq("branchId", branchId))
-      : ctx.db.query("auditLogs");
+      : staff.employee.workspaceId
+        ? ctx.db
+            .query("auditLogs")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+        : ctx.db.query("auditLogs");
     return await rows.order("desc").paginate(args.paginationOpts);
   },
 });

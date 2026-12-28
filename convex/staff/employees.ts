@@ -32,7 +32,13 @@ export const list = query({
     const branchId = branchScope(staff, args.branchId);
     const rows = branchId
       ? ctx.db.query("employees").withIndex("by_branchId", (q) => q.eq("branchId", branchId))
-      : ctx.db.query("employees");
+      : staff.employee.workspaceId
+        ? ctx.db
+            .query("employees")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+        : ctx.db.query("employees");
     const result = await rows.order("desc").paginate(args.paginationOpts);
     return {
       ...result,
@@ -64,6 +70,9 @@ async function assertAssignable(
 ): Promise<Doc<"roles">> {
   const role = await ctx.db.get("roles", roleId);
   if (!role) fail("NOT_FOUND", "Role not found");
+  if (staff.employee.workspaceId && role.workspaceId !== staff.employee.workspaceId) {
+    fail("NOT_FOUND", "Role not found");
+  }
   if (!canGrant(staff.permissions, effectivePermissions(role))) {
     fail("FORBIDDEN", "You cannot manage a role with more access than yours");
   }
@@ -79,10 +88,19 @@ async function cleanEmployee(
   const email = optionalText(input.email, "Email")?.toLowerCase();
   if (email) {
     if (!EMAIL_PATTERN.test(email)) fail("BAD_REQUEST", "Enter a valid email address");
-    const taken = await ctx.db
-      .query("employees")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .take(2);
+    const taken = staff.employee.workspaceId
+      ? await ctx.db
+          .query("employees")
+          .withIndex("by_workspaceId_and_email", (q) =>
+            q
+              .eq("workspaceId", staff.employee.workspaceId)
+              .eq("email", email),
+          )
+          .take(2)
+      : await ctx.db
+          .query("employees")
+          .withIndex("by_email", (q) => q.eq("email", email))
+          .take(2);
     if (taken.some((e) => e._id !== excludeId)) {
       fail("CONFLICT", "Another employee already uses this email");
     }
@@ -110,8 +128,12 @@ export const create = mutation({
     const staff = await requirePermission(ctx, "staff.manage");
     const role = await assertAssignable(ctx, staff, args.employee.roleId);
     const fields = await cleanEmployee(ctx, staff, args.employee);
-    const number = await nextNumber(ctx, "EMP");
-    const employeeId = await ctx.db.insert("employees", { ...fields, number });
+    const number = await nextNumber(ctx, "EMP", staff.employee.workspaceId);
+    const employeeId = await ctx.db.insert("employees", {
+      ...fields,
+      workspaceId: staff.employee.workspaceId,
+      number,
+    });
     await logAudit(ctx, staff, {
       action: "employee.created",
       entityType: "employee",
@@ -129,6 +151,12 @@ export const update = mutation({
     const staff = await requirePermission(ctx, "staff.manage");
     const existing = await ctx.db.get("employees", args.employeeId);
     if (!existing) fail("NOT_FOUND", "Employee not found");
+    if (
+      staff.employee.workspaceId &&
+      existing.workspaceId !== staff.employee.workspaceId
+    ) {
+      fail("NOT_FOUND", "Employee not found");
+    }
     // Both the current record and the requested changes must be within reach.
     if (!existing.branchId) fail("FORBIDDEN", "This employee has no branch");
     branchScope(staff, existing.branchId);

@@ -27,6 +27,7 @@ export const contactChannel = v.union(
 export const customerTables = {
   // Shared by every branch so one person never gets two records.
   customers: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     number: v.string(),
     fullName: v.string(),
     sortName: v.string(),
@@ -55,6 +56,46 @@ export const customerTables = {
     .index("by_altPhoneNormalized", ["altPhoneNormalized"])
     .index("by_email", ["email"])
     .index("by_sortName", ["sortName"])
+    // General CRM listing uses registration-time ordering.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId", ["workspaceId"])
+    .index("by_workspaceId_and_number", ["workspaceId", "number"])
+    .index("by_workspaceId_and_phoneNormalized", ["workspaceId", "phoneNormalized"])
+    .index("by_workspaceId_and_altPhoneNormalized", [
+      "workspaceId",
+      "altPhoneNormalized",
+    ])
+    .index("by_workspaceId_and_email", ["workspaceId", "email"])
+    .index("by_workspaceId_and_sortName", ["workspaceId", "sortName"])
+    // Category filters retain registration-time ordering.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId_and_category", ["workspaceId", "category"])
+    .index("by_workspaceId_and_category_and_sortName", [
+      "workspaceId",
+      "category",
+      "sortName",
+    ])
+    // Status filters retain registration-time ordering.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId_and_status", ["workspaceId", "status"])
+    .index("by_workspaceId_and_status_and_sortName", [
+      "workspaceId",
+      "status",
+      "sortName",
+    ])
+    // Combined filters retain registration-time ordering.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_workspaceId_and_category_and_status", [
+      "workspaceId",
+      "category",
+      "status",
+    ])
+    .index("by_workspaceId_and_category_and_status_and_sortName", [
+      "workspaceId",
+      "category",
+      "status",
+      "sortName",
+    ])
     // The shorter indexes are kept on purpose: they order by registration date,
     // while the `sortName` ones order alphabetically.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
@@ -74,5 +115,8 @@ export const customerTables = {
     // Keep creation-time ordering for branch-scoped customer lists.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_branchId", ["branchId"])
-    .searchIndex("search_name", { searchField: "fullName" }),
+    .searchIndex("search_name", {
+      searchField: "fullName",
+      filterFields: ["workspaceId"],
+    }),
 };

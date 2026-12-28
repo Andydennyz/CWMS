@@ -16,7 +16,13 @@ export const list = query({
       ? ctx.db
           .query("carpetOrders")
           .withIndex("by_branchId", (q) => q.eq("branchId", branchId))
-      : ctx.db.query("carpetOrders");
+      : staff.employee.workspaceId
+        ? ctx.db
+            .query("carpetOrders")
+            .withIndex("by_workspaceId", (q) =>
+              q.eq("workspaceId", staff.employee.workspaceId),
+            )
+        : ctx.db.query("carpetOrders");
     const page = await source.order("desc").paginate(args.paginationOpts);
     return {
       ...page,
@@ -83,18 +89,36 @@ export const find = query({
       ? `CPO-${term.replace(/^CPO-?/i, "").padStart(5, "0")}`
       : null;
     let order = orderNumber
-      ? await ctx.db
-          .query("carpetOrders")
-          .withIndex("by_number", (q) => q.eq("number", orderNumber))
-          .first()
+      ? staff.employee.workspaceId
+        ? await ctx.db
+            .query("carpetOrders")
+            .withIndex("by_workspaceId_and_number", (q) =>
+              q
+                .eq("workspaceId", staff.employee.workspaceId)
+                .eq("number", orderNumber),
+            )
+            .first()
+        : await ctx.db
+            .query("carpetOrders")
+            .withIndex("by_number", (q) => q.eq("number", orderNumber))
+            .first()
       : null;
     if (!order && carpetTag) {
-      const carpet = await ctx.db
-        .query("carpets")
-        .withIndex("by_trackingNumber", (q) =>
-          q.eq("trackingNumber", carpetTag),
-        )
-        .first();
+      const carpet = staff.employee.workspaceId
+        ? await ctx.db
+            .query("carpets")
+            .withIndex("by_workspaceId_and_trackingNumber", (q) =>
+              q
+                .eq("workspaceId", staff.employee.workspaceId)
+                .eq("trackingNumber", carpetTag),
+            )
+            .first()
+        : await ctx.db
+            .query("carpets")
+            .withIndex("by_trackingNumber", (q) =>
+              q.eq("trackingNumber", carpetTag),
+            )
+            .first();
       order = carpet ? await ctx.db.get("carpetOrders", carpet.orderId) : null;
     }
     if (!order) return null;

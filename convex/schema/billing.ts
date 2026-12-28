@@ -17,13 +17,14 @@ export const billingDivision = v.union(
 
 export const billingTables = {
   billingSettings: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     taxName: v.string(),
     taxRateBps: v.number(),
     invoicePrefix: v.string(),
     receiptFooter: v.string(),
     logoUrl: v.optional(v.string()),
     enabledPaymentMethods: v.array(billingPaymentMethod),
-  }),
+  }).index("by_workspaceId", ["workspaceId"]),
 
   billingCatalog: defineTable({
     branchId: v.id("branches"),
