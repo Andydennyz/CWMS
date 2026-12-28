@@ -18,3 +18,9 @@ work.
 
 <!-- To turn this off, run npx convex ai-files disable. -->
 <!-- END:convex-agent-rules -->
+
+## Documentation preference
+
+Keep `README.md` public-facing. Put internal or private development
+documentation in `MYREADME.md`; this file is intentionally gitignored. Do not
+copy private details into the public README.

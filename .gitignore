@@ -36,6 +36,9 @@ tsconfig.tsbuildinfo
 .env*
 !.env.docker.example
 
+# Private project documentation
+/MYREADME.md
+
 # Cloudflare
 .wrangler
 /wrangler.json
