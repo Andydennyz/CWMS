@@ -6,6 +6,7 @@ import { carpetTables } from "./schema/carpet";
 import { carpetDeliveryTables } from "./schema/carpetDelivery";
 import { coreTables } from "./schema/core";
 import { customerTables } from "./schema/customers";
+import { financeTables } from "./schema/finance";
 import { inventoryTables } from "./schema/inventory";
 import { paymentTables } from "./schema/payments";
 import { staffTables } from "./schema/staff";
@@ -20,5 +21,6 @@ export default defineSchema({
   ...paymentTables,
   ...billingTables,
   ...inventoryTables,
+  ...financeTables,
   ...auditTables,
 });

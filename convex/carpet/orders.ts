@@ -263,6 +263,7 @@ export const create = mutation({
       discountCents,
       discountReason,
       totalCents,
+      paidCents: 0,
       status: "registered",
       quoteStatus: "not_shared",
       createdAt,

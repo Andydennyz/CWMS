@@ -28,5 +28,7 @@ export const paymentTables = {
     reversedAt: v.optional(v.string()),
   })
     .index("by_washJobId", ["washJobId"])
+    .index("by_branchId_and_receivedAt", ["branchId", "receivedAt"])
+    .index("by_branchId_and_reversedAt", ["branchId", "reversedAt"])
     .index("by_referenceKey", ["referenceKey"]),
 };

@@ -119,6 +119,25 @@ roles, run `migrations:addInventoryPermissions` once from the Convex dashboard;
 the migration adds default Inventory permissions without removing custom role
 grants.
 
+## Finance
+
+Finance provides branch-scoped expense and supplier-bill submissions, approvals
+by a different employee, partial bill payments, a cash-basis ledger and reports,
+open customer/vendor balances, carpet-order receipts and manual statement
+reconciliation. POS payments/refunds and car-wash receipts/reversals are read
+from their original records; cashier closeouts continue to use POS shift
+approval. Carpet receipts are available only after the customer approves the
+quote. Finance permissions are `finance.view`, `finance.manage`,
+`finance.approve`, `finance.transact` and `finance.reconcile`; the Finance
+Manager system role has these permissions and cashier closeout approval by
+default. Existing deployments should run `migrations:addFinancePermissions`
+once from the Convex dashboard to update system roles and add Finance Manager.
+
+The P&L and cash-flow reports recognize receipts and payments on their posting
+dates; open receivables and payables are shown separately. Bank statements are
+reconciled manually by matching ledger entries against the entered opening and
+closing balances. A non-zero variance requires an explanation before completion.
+
 ## Run with Docker
 
 The production image runs the TanStack Start server on Node.js and uses Nginx

@@ -9,6 +9,21 @@ export function businessDay(date: Date): string {
   return new Date(date.getTime() + OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** UTC timestamp bounds for inclusive calendar dates in the business timezone. */
+export function businessTimeRangeBounds(
+  from: string,
+  to: string,
+): { from: string; to: string } {
+  return {
+    from: new Date(
+      Date.parse(`${from}T00:00:00.000Z`) - OFFSET_MS,
+    ).toISOString(),
+    to: new Date(
+      Date.parse(`${to}T23:59:59.999Z`) - OFFSET_MS,
+    ).toISOString(),
+  };
+}
+
 export function addDays(day: string, amount: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + amount * DAY_MS)
     .toISOString()

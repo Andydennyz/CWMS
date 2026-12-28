@@ -60,7 +60,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: IdCard,
     anyOf: ["staff.view", "roles.manage"],
   },
-  { label: "Finance", to: "/finance", icon: Wallet, planned: true },
+  { label: "Finance", to: "/finance", icon: Wallet, anyOf: ["finance.view"] },
   { label: "Reports", to: "/reports", icon: ChartColumn, planned: true },
   { label: "Notifications", to: "/notifications", icon: Bell, planned: true },
   {

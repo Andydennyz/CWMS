@@ -125,7 +125,8 @@ export const billingTables = {
     refundedAt: v.string(),
   })
     .index("by_invoiceId", ["invoiceId"])
-    .index("by_shiftId", ["shiftId"]),
+    .index("by_shiftId", ["shiftId"])
+    .index("by_refundedAt", ["refundedAt"]),
 
   billingCreditNotes: defineTable({
     number: v.string(),

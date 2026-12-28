@@ -174,6 +174,31 @@ export const PERMISSIONS = [
     group: "Inventory",
     label: "Make audited stock adjustments",
   },
+  {
+    key: "finance.view",
+    group: "Finance",
+    label: "View financial reports, balances and ledger",
+  },
+  {
+    key: "finance.manage",
+    group: "Finance",
+    label: "Submit expenses and supplier bills",
+  },
+  {
+    key: "finance.approve",
+    group: "Finance",
+    label: "Approve or reject submitted expenses and bills",
+  },
+  {
+    key: "finance.transact",
+    group: "Finance",
+    label: "Record bill payments and carpet receipts",
+  },
+  {
+    key: "finance.reconcile",
+    group: "Finance",
+    label: "Match bank statements and reconcile cashier shifts",
+  },
   { key: "branches.all", group: "Branches", label: "Work across all branches" },
   { key: "branches.manage", group: "Branches", label: "Add and edit branches" },
   {
@@ -282,6 +307,11 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "inventory.manage",
       "inventory.receive",
       "inventory.adjust",
+      "finance.view",
+      "finance.manage",
+      "finance.approve",
+      "finance.transact",
+      "finance.reconcile",
     ],
   },
   {
@@ -302,6 +332,11 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "billing.refund",
       "billing.shifts",
       "billing.shifts.approve",
+      "finance.view",
+      "finance.manage",
+      "finance.approve",
+      "finance.transact",
+      "finance.reconcile",
     ],
   },
   {
@@ -375,6 +410,19 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     name: "Driver",
     fullAccess: false,
     permissions: ["carpets.drive"],
+  },
+  {
+    key: "finance_manager",
+    name: "Finance Manager",
+    fullAccess: false,
+    permissions: [
+      "finance.view",
+      "finance.manage",
+      "finance.approve",
+      "finance.transact",
+      "finance.reconcile",
+      "billing.shifts.approve",
+    ],
   },
   {
     key: "inventory_manager",

@@ -29,7 +29,10 @@ type AuditEntry = {
     | "inventoryProduct"
     | "inventorySupplier"
     | "inventoryPurchaseOrder"
-    | "inventoryConsumptionRule";
+    | "inventoryConsumptionRule"
+    | "financeBill"
+    | "financeBillPayment"
+    | "financeReconciliation";
   entityId: string;
   summary: string;
   changes?: Change[];

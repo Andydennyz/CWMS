@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { carpetQualityChecklist } from "./carpetWorkflow";
+import { financePaymentMethod } from "./finance";
 
 export const carpetExtraKind = v.union(
   v.literal("treatment"),
@@ -58,6 +59,7 @@ export const carpetTables = {
     discountCents: v.number(),
     discountReason: v.optional(v.string()),
     totalCents: v.number(),
+    paidCents: v.optional(v.number()),
     status: v.literal("registered"),
     quoteStatus: v.optional(
       v.union(
@@ -78,6 +80,21 @@ export const carpetTables = {
     .index("by_branchId", ["branchId"])
     .index("by_customerId", ["customerId"])
     .index("by_quoteTokenHash", ["quoteTokenHash"]),
+
+  carpetPayments: defineTable({
+    orderId: v.id("carpetOrders"),
+    branchId: v.id("branches"),
+    amountCents: v.number(),
+    method: financePaymentMethod,
+    reference: v.optional(v.string()),
+    referenceKey: v.optional(v.string()),
+    receivedAt: v.string(),
+    receivedByEmployeeId: v.id("employees"),
+    receivedByName: v.string(),
+  })
+    .index("by_orderId", ["orderId"])
+    .index("by_referenceKey", ["referenceKey"])
+    .index("by_branchId_and_receivedAt", ["branchId", "receivedAt"]),
 
   carpets: defineTable({
     trackingNumber: v.string(),
