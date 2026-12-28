@@ -1,15 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ReceiptText } from "lucide-react";
-import PlannedModule from "@/components/app/planned-module.tsx";
+import RequirePermission from "@/components/app/require-permission.tsx";
+import PosPage from "./pos/-components/pos-page.tsx";
 
 export const Route = createFileRoute("/_app/pos")({
   head: () => ({ meta: [{ title: "POS & Billing" }] }),
   component: () => (
-    <PlannedModule
-      title="POS & Billing"
-      icon={ReceiptText}
-      summary="Sales, invoices and payments for both divisions."
-      features={["Fast checkout", "Split and partial payments", "M-Pesa STK Push", "Invoices and credit notes", "A4 and 80mm receipts", "Cashier shifts"]}
-    />
+    <RequirePermission anyOf={["pos.view", "pos.checkout"]}>
+      <PosPage />
+    </RequirePermission>
   ),
 });

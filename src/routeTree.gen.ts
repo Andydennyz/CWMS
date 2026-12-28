@@ -31,6 +31,7 @@ import { Route as AppCarWashCheckInRouteImport } from './routes/_app/car-wash/ch
 import { Route as AppCustomersIndexRouteImport } from './routes/_app/customers/index'
 import { Route as AppCustomersCustomerIdRouteImport } from './routes/_app/customers/$customerId'
 import { Route as AppEmployeesIndexRouteImport } from './routes/_app/employees/index'
+import { Route as AppInvoiceInvoiceIdRouteImport } from './routes/_app/invoice.$invoiceId'
 import { Route as AppOverviewIndexRouteImport } from './routes/_app/overview/index'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 
@@ -143,6 +144,11 @@ const AppEmployeesIndexRoute = AppEmployeesIndexRouteImport.update({
   path: '/employees/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInvoiceInvoiceIdRoute = AppInvoiceInvoiceIdRouteImport.update({
+  id: '/invoice/$invoiceId',
+  path: '/invoice/$invoiceId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppOverviewIndexRoute = AppOverviewIndexRouteImport.update({
   id: '/overview/',
   path: '/overview/',
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/car-wash/$jobId': typeof AppCarWashJobIdRoute
   '/car-wash/check-in': typeof AppCarWashCheckInRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
+  '/invoice/$invoiceId': typeof AppInvoiceInvoiceIdRoute
   '/car-wash/': typeof AppCarWashIndexRoute
   '/customers/': typeof AppCustomersIndexRoute
   '/employees/': typeof AppEmployeesIndexRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/car-wash/$jobId': typeof AppCarWashJobIdRoute
   '/car-wash/check-in': typeof AppCarWashCheckInRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
+  '/invoice/$invoiceId': typeof AppInvoiceInvoiceIdRoute
   '/car-wash': typeof AppCarWashIndexRoute
   '/customers': typeof AppCustomersIndexRoute
   '/employees': typeof AppEmployeesIndexRoute
@@ -225,6 +233,7 @@ export interface FileRoutesById {
   '/_app/car-wash/$jobId': typeof AppCarWashJobIdRoute
   '/_app/car-wash/check-in': typeof AppCarWashCheckInRoute
   '/_app/customers/$customerId': typeof AppCustomersCustomerIdRoute
+  '/_app/invoice/$invoiceId': typeof AppInvoiceInvoiceIdRoute
   '/_app/car-wash/': typeof AppCarWashIndexRoute
   '/_app/customers/': typeof AppCustomersIndexRoute
   '/_app/employees/': typeof AppEmployeesIndexRoute
@@ -252,6 +261,7 @@ export interface FileRouteTypes {
     | '/car-wash/$jobId'
     | '/car-wash/check-in'
     | '/customers/$customerId'
+    | '/invoice/$invoiceId'
     | '/car-wash/'
     | '/customers/'
     | '/employees/'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
     | '/car-wash/$jobId'
     | '/car-wash/check-in'
     | '/customers/$customerId'
+    | '/invoice/$invoiceId'
     | '/car-wash'
     | '/customers'
     | '/employees'
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/_app/car-wash/$jobId'
     | '/_app/car-wash/check-in'
     | '/_app/customers/$customerId'
+    | '/_app/invoice/$invoiceId'
     | '/_app/car-wash/'
     | '/_app/customers/'
     | '/_app/employees/'
@@ -478,6 +490,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEmployeesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/invoice/$invoiceId': {
+      id: '/_app/invoice/$invoiceId'
+      path: '/invoice/$invoiceId'
+      fullPath: '/invoice/$invoiceId'
+      preLoaderRoute: typeof AppInvoiceInvoiceIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/overview/': {
       id: '/_app/overview/'
       path: '/overview'
@@ -506,6 +525,7 @@ interface AppRouteChildren {
   AppCarWashJobIdRoute: typeof AppCarWashJobIdRoute
   AppCarWashCheckInRoute: typeof AppCarWashCheckInRoute
   AppCustomersCustomerIdRoute: typeof AppCustomersCustomerIdRoute
+  AppInvoiceInvoiceIdRoute: typeof AppInvoiceInvoiceIdRoute
   AppCarWashIndexRoute: typeof AppCarWashIndexRoute
   AppCustomersIndexRoute: typeof AppCustomersIndexRoute
   AppEmployeesIndexRoute: typeof AppEmployeesIndexRoute
@@ -524,6 +544,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCarWashJobIdRoute: AppCarWashJobIdRoute,
   AppCarWashCheckInRoute: AppCarWashCheckInRoute,
   AppCustomersCustomerIdRoute: AppCustomersCustomerIdRoute,
+  AppInvoiceInvoiceIdRoute: AppInvoiceInvoiceIdRoute,
   AppCarWashIndexRoute: AppCarWashIndexRoute,
   AppCustomersIndexRoute: AppCustomersIndexRoute,
   AppEmployeesIndexRoute: AppEmployeesIndexRoute,

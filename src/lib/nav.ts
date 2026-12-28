@@ -41,7 +41,12 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Layers,
     anyOf: ["carpets.view"],
   },
-  { label: "POS & Billing", to: "/pos", icon: ReceiptText, planned: true },
+  {
+    label: "POS & Billing",
+    to: "/pos",
+    icon: ReceiptText,
+    anyOf: ["pos.view", "pos.checkout"],
+  },
   { label: "Inventory", to: "/inventory", icon: Package, planned: true },
   {
     label: "Logistics",

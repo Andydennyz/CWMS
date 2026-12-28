@@ -1,5 +1,6 @@
 import { defineSchema } from "convex/server";
 import { auditTables } from "./schema/audit";
+import { billingTables } from "./schema/billing";
 import { carWashTables } from "./schema/carWash";
 import { carpetTables } from "./schema/carpet";
 import { carpetDeliveryTables } from "./schema/carpetDelivery";
@@ -16,5 +17,6 @@ export default defineSchema({
   ...carpetTables,
   ...carpetDeliveryTables,
   ...paymentTables,
+  ...billingTables,
   ...auditTables,
 });

@@ -48,6 +48,39 @@ For an existing business, assign the new `carpets.process`, `carpets.inspect`,
 `carpets.deliveryOverride` permissions to the appropriate limited staff roles
 in Settings. Assign drivers the `carpets.drive` permission and a branch.
 
+## POS and billing
+
+POS & Billing supports branch-scoped services, packages and products for car
+wash, carpet cleaning and general sales. Checkout snapshots item prices, tax,
+discounts and customer details into numbered invoices; it supports drafts,
+split and partial payments, authorised credit, outstanding balances, refunds,
+credit notes, invoice cancellation, and A4/80mm print layouts. Cashier shifts
+track opening float, cash and non-cash tenders, refunds and counted cash;
+closing a shift submits it for a different manager to approve or reject.
+
+Existing car-wash jobs retain their current payment and receipt flow. General
+POS invoices are separate records and do not rewrite historical wash jobs or
+carpet orders.
+
+Cashier roles need `pos.view`, `pos.checkout` and `billing.shifts`. Give
+catalog, discounts, credit, refunds, shift approval and billing settings only
+to roles that should hold those permissions. For system roles already seeded
+in a deployment, run the `migrations:addBillingPermissions` internal mutation
+once from the Convex dashboard against that deployment. It adds current default
+permissions without removing any existing grants.
+
+Manual M-Pesa reference entry is available. Daraja STK Push is implemented but
+requires server-side Convex environment variables before it can send a prompt:
+`MPESA_ENVIRONMENT` (`sandbox` or `production`), `MPESA_CONSUMER_KEY`,
+`MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY`,
+`MPESA_CALLBACK_URL` and a long random `MPESA_CALLBACK_SECRET`. Set the
+callback URL to `https://<your-deployment>.convex.site/mpesa/stk-callback`;
+the callback secret is appended automatically. Keep these values in Convex
+environment configuration, never in `VITE_*` variables or the browser. The
+callback is checked against the matching pending request and a Daraja STK
+status query before a payment is posted. Production transactions should first
+be verified using Safaricom sandbox credentials.
+
 ## Run with Docker
 
 The production image runs the TanStack Start server on Node.js and uses Nginx

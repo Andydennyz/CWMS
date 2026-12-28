@@ -11,6 +11,7 @@
 import type * as admin_audit from "../admin/audit.js";
 import type * as admin_branches from "../admin/branches.js";
 import type * as admin_settings from "../admin/settings.js";
+import type * as billing from "../billing.js";
 import type * as carpet_delivery from "../carpet/delivery.js";
 import type * as carpet_deliveryPhotos from "../carpet/deliveryPhotos.js";
 import type * as carpet_fleet from "../carpet/fleet.js";
@@ -31,8 +32,10 @@ import type * as lib_counters from "../lib/counters.js";
 import type * as lib_customers from "../lib/customers.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as migrations from "../migrations.js";
+import type * as mpesa from "../mpesa.js";
 import type * as payments from "../payments.js";
 import type * as schema_audit from "../schema/audit.js";
+import type * as schema_billing from "../schema/billing.js";
 import type * as schema_carWash from "../schema/carWash.js";
 import type * as schema_carpet from "../schema/carpet.js";
 import type * as schema_carpetDelivery from "../schema/carpetDelivery.js";
@@ -69,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   "admin/audit": typeof admin_audit;
   "admin/branches": typeof admin_branches;
   "admin/settings": typeof admin_settings;
+  billing: typeof billing;
   "carpet/delivery": typeof carpet_delivery;
   "carpet/deliveryPhotos": typeof carpet_deliveryPhotos;
   "carpet/fleet": typeof carpet_fleet;
@@ -89,8 +93,10 @@ declare const fullApi: ApiFromModules<{
   "lib/customers": typeof lib_customers;
   "lib/errors": typeof lib_errors;
   migrations: typeof migrations;
+  mpesa: typeof mpesa;
   payments: typeof payments;
   "schema/audit": typeof schema_audit;
+  "schema/billing": typeof schema_billing;
   "schema/carWash": typeof schema_carWash;
   "schema/carpet": typeof schema_carpet;
   "schema/carpetDelivery": typeof schema_carpetDelivery;

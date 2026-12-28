@@ -32,6 +32,13 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly HERCULES_OIDC_AUTHORITY: string;
   readonly HERCULES_OIDC_CLIENT_ID: string;
+  readonly MPESA_CALLBACK_SECRET: string | undefined;
+  readonly MPESA_CALLBACK_URL: string | undefined;
+  readonly MPESA_CONSUMER_KEY: string | undefined;
+  readonly MPESA_CONSUMER_SECRET: string | undefined;
+  readonly MPESA_ENVIRONMENT: "sandbox" | "production" | undefined;
+  readonly MPESA_PASSKEY: string | undefined;
+  readonly MPESA_SHORTCODE: string | undefined;
 };
 
 /**

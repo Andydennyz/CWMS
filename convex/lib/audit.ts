@@ -21,7 +21,11 @@ type AuditEntry = {
     | "washSettings"
     | "carpetOrder"
     | "carpetDelivery"
-    | "carpetPricing";
+    | "carpetPricing"
+    | "billingInvoice"
+    | "billingPayment"
+    | "cashierShift"
+    | "billingCatalog";
   entityId: string;
   summary: string;
   changes?: Change[];
