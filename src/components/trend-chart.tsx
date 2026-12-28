@@ -27,23 +27,52 @@ export default function TrendChart({
       <AreaChart data={data} margin={{ left: 0, right: 8, top: 8 }}>
         <defs>
           <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--color-value)" stopOpacity={0.45} />
-            <stop offset="100%" stopColor="var(--color-value)" stopOpacity={0} />
+            <stop
+              offset="0%"
+              stopColor="var(--color-value)"
+              stopOpacity={0.45}
+            />
+            <stop
+              offset="100%"
+              stopColor="var(--color-value)"
+              stopOpacity={0}
+            />
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} />
-        <XAxis dataKey="day" tickFormatter={formatDay} tickLine={false} axisLine={false} minTickGap={24} />
-        <YAxis allowDecimals={false} width={44} tickFormatter={compact.format} tickLine={false} axisLine={false} />
+        <XAxis
+          dataKey="day"
+          tickFormatter={formatDay}
+          tickLine={false}
+          axisLine={false}
+          minTickGap={24}
+        />
+        <YAxis
+          allowDecimals={false}
+          width={44}
+          tickFormatter={compact.format}
+          tickLine={false}
+          axisLine={false}
+        />
         <ChartTooltip
-          content={<ChartTooltipContent labelFormatter={(_, items) => formatDay(String(items[0]?.payload?.day))} />}
+          content={
+            <ChartTooltipContent
+              labelFormatter={(_, items) =>
+                formatDay(String(items[0]?.payload?.day))
+              }
+            />
+          }
         />
         <Area
           dataKey="value"
           type="monotone"
           stroke="var(--color-value)"
-          strokeWidth={2}
+          strokeWidth={2.5}
           fill={`url(#${gradient})`}
           dot={data.length === 1}
+          activeDot={{ r: 5, strokeWidth: 0 }}
+          animationDuration={900}
+          animationEasing="ease-out"
         />
       </AreaChart>
     </ChartContainer>

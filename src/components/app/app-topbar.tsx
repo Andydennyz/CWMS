@@ -29,7 +29,9 @@ function Crumbs() {
         {isDetail ? (
           <>
             <BreadcrumbItem>
-              <BreadcrumbLink render={<Link to={section.to} />}>{section.label}</BreadcrumbLink>
+              <BreadcrumbLink render={<Link to={section.to} />}>
+                {section.label}
+              </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
@@ -71,7 +73,9 @@ function BranchSelector() {
       className="w-36 sm:w-44"
       value={branchId ?? "all"}
       options={options}
-      onChange={(value) => setBranchId(branches.find((b) => b._id === value)?._id)}
+      onChange={(value) =>
+        setBranchId(branches.find((b) => b._id === value)?._id)
+      }
     />
   );
 }
@@ -79,7 +83,7 @@ function BranchSelector() {
 export default function AppTopbar() {
   const { can } = useWorkspace();
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur-md md:px-6">
+    <header className="app-topbar sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border/70 bg-background/70 px-3 shadow-[0_8px_32px_oklch(0.04_0.02_278_/_12%)] backdrop-blur-xl md:px-6">
       <SidebarTrigger />
       <Crumbs />
       <div className="ml-auto flex min-w-0 items-center gap-2">

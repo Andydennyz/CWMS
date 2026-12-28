@@ -10,7 +10,12 @@ import PageHeader from "@/components/page-header.tsx";
 import StatCard from "@/components/stat-card.tsx";
 import TrendChart from "@/components/trend-chart.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card.tsx";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card.tsx";
 import {
   Empty,
   EmptyDescription,
@@ -24,14 +29,21 @@ import { api } from "@/convex/_generated/api.js";
 import { CUSTOMER_CATEGORIES } from "@/convex/shared/customers.ts";
 import { businessDay, isDay } from "@/convex/shared/time.ts";
 import { useAuthedQuery } from "@/hooks/use-authed-query.ts";
-import { isRangePreset, RANGE_PRESETS, resolveRange } from "@/lib/date-range.ts";
+import {
+  isRangePreset,
+  RANGE_PRESETS,
+  resolveRange,
+} from "@/lib/date-range.ts";
 import { formatDate } from "@/lib/format.ts";
 
 const daySchema = z.string().refine(isDay).optional().catch(undefined);
 
 export const Route = createFileRoute("/_app/overview/")({
   validateSearch: z.object({
-    range: z.enum(["today", "yesterday", "7d", "30d", "90d", "custom"]).optional().catch(undefined),
+    range: z
+      .enum(["today", "yesterday", "7d", "30d", "90d", "custom"])
+      .optional()
+      .catch(undefined),
     from: daySchema,
     to: daySchema,
   }),
@@ -86,13 +98,21 @@ function RangeFilter({ from, to }: { from: string; to: string }) {
             type="date"
             aria-label="From date"
             value={from}
-            onChange={(e) => void navigate({ search: (s) => ({ ...s, from: e.target.value || undefined }) })}
+            onChange={(e) =>
+              void navigate({
+                search: (s) => ({ ...s, from: e.target.value || undefined }),
+              })
+            }
           />
           <Input
             type="date"
             aria-label="To date"
             value={to}
-            onChange={(e) => void navigate({ search: (s) => ({ ...s, to: e.target.value || undefined }) })}
+            onChange={(e) =>
+              void navigate({
+                search: (s) => ({ ...s, to: e.target.value || undefined }),
+              })
+            }
           />
         </div>
       ) : null}
@@ -103,7 +123,11 @@ function RangeFilter({ from, to }: { from: string; to: string }) {
 function Dashboard() {
   const { branchId, can } = useWorkspace();
   const search = Route.useSearch();
-  const { from, to } = resolveRange(search.range ?? "30d", businessDay(new Date()), search);
+  const { from, to } = resolveRange(
+    search.range ?? "30d",
+    businessDay(new Date()),
+    search,
+  );
   const fresh = useAuthedQuery(api.dashboard.overview, { branchId, from, to });
   // Keep the last figures on screen while a new filter loads.
   const [last, setLast] = useState<Overview>();
@@ -120,7 +144,10 @@ function Dashboard() {
           <>
             <RangeFilter from={from} to={to} />
             {can("customers.manage") ? (
-              <Button render={<Link to="/customers" search={{ new: true }} />} nativeButton={false}>
+              <Button
+                render={<Link to="/customers" search={{ new: true }} />}
+                nativeButton={false}
+              >
                 <UserPlus />
                 New customer
               </Button>
@@ -129,8 +156,9 @@ function Dashboard() {
         }
       />
       {data ? <Figures data={data} /> : <FiguresSkeleton />}
-      <p className="text-sm text-muted-foreground">
-        Carpet, expense, profit and stock figures will join this page when those modules are built.
+      <p className="text-xs text-muted-foreground">
+        Figures use the selected branch and date range. Operational, customer,
+        and financial detail is available in the corresponding modules.
       </p>
     </div>
   );
@@ -141,41 +169,55 @@ function Figures({ data }: { data: Overview }) {
   const mixBase = Math.max(data.totalCustomers, 1);
   const count = (value: number) => value.toLocaleString("en-KE");
   return (
-    <>
+    <div className="overview-stagger space-y-5">
       <WashFigures wash={data.wash} />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Total customers" value={count(data.totalCustomers)} note="All time" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <StatCard
+          label="Total customers"
+          value={count(data.totalCustomers)}
+          note="All time"
+        />
         <StatCard
           label="New customers"
           value={count(data.newCustomers)}
           note={`${change >= 0 ? "+" : ""}${change} vs the previous period`}
         />
-        <StatCard label="Active employees" value={count(data.activeStaff)} note="Current" />
+        <StatCard
+          label="Active employees"
+          value={count(data.activeStaff)}
+          note="Current"
+        />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="overview-panel lg:col-span-2">
           <CardHeader>
             <CardTitle className="font-heading">Customer acquisition</CardTitle>
           </CardHeader>
           <CardContent>
             <TrendChart
               label="New customers"
-              data={data.trend.map((row) => ({ day: row.day, value: row.count }))}
+              data={data.trend.map((row) => ({
+                day: row.day,
+                value: row.count,
+              }))}
             />
           </CardContent>
         </Card>
-        <Card>
+        <Card className="overview-panel">
           <CardHeader>
             <CardTitle className="font-heading">Customer mix</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {Object.entries(CUSTOMER_CATEGORIES).map(([key, label]) => {
-              const count = data.categories.find((c) => c.category === key)?.count ?? 0;
+              const count =
+                data.categories.find((c) => c.category === key)?.count ?? 0;
               return (
                 <div key={key} className="space-y-1">
                   <div className="flex justify-between text-sm">
                     <span>{label}</span>
-                    <span className="font-mono text-muted-foreground">{count}</span>
+                    <span className="font-mono text-muted-foreground">
+                      {count}
+                    </span>
                   </div>
                   <div className="h-1.5 rounded-full bg-muted">
                     <div
@@ -190,7 +232,7 @@ function Figures({ data }: { data: Overview }) {
         </Card>
       </div>
       <RecentCustomers customers={data.recent} />
-    </>
+    </div>
   );
 }
 
@@ -198,7 +240,7 @@ function RecentCustomers({ customers }: { customers: Overview["recent"] }) {
   const { can } = useWorkspace();
   if (!can("customers.view")) return null;
   return (
-    <Card>
+    <Card className="overview-panel">
       <CardHeader>
         <CardTitle className="font-heading">Recent registrations</CardTitle>
       </CardHeader>
@@ -210,7 +252,9 @@ function RecentCustomers({ customers }: { customers: Overview["recent"] }) {
                 <Users />
               </EmptyMedia>
               <EmptyTitle>No customers yet</EmptyTitle>
-              <EmptyDescription>New registrations will show up here.</EmptyDescription>
+              <EmptyDescription>
+                New registrations will show up here.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -223,7 +267,9 @@ function RecentCustomers({ customers }: { customers: Overview["recent"] }) {
                   className="flex items-center gap-3 py-3 hover:text-primary dark:hover:text-chart-1"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{customer.fullName}</span>
+                    <span className="block truncate text-sm font-medium">
+                      {customer.fullName}
+                    </span>
                     <span className="block font-mono text-xs text-muted-foreground">
                       {customer.number} · {customer.phone}
                     </span>

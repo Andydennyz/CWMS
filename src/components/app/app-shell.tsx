@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import AppSidebar from "./app-sidebar.tsx";
 import AppTopbar from "./app-topbar.tsx";
-import { WorkspaceContext, type ActiveSession, type Workspace } from "./workspace-context.ts";
+import {
+  WorkspaceContext,
+  type ActiveSession,
+  type Workspace,
+} from "./workspace-context.ts";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar.tsx";
 import type { Id } from "@/convex/_generated/dataModel";
 
@@ -46,7 +50,9 @@ export default function AppShell({
         <AppSidebar />
         <SidebarInset className="min-w-0">
           <AppTopbar />
-          <div className="mx-auto w-full max-w-7xl p-4 md:p-8">{children}</div>
+          <div className="app-content-enter mx-auto w-full max-w-[1600px] p-4 md:p-8 xl:px-10">
+            {children}
+          </div>
         </SidebarInset>
       </SidebarProvider>
     </WorkspaceContext>
