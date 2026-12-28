@@ -204,6 +204,21 @@ export const PERMISSIONS = [
     group: "Reports",
     label: "View operational, customer, staff and stock reports",
   },
+  {
+    key: "notifications.view",
+    group: "Notifications",
+    label: "View message history and delivery status",
+  },
+  {
+    key: "notifications.send",
+    group: "Notifications",
+    label: "Send messages and retry failed deliveries",
+  },
+  {
+    key: "notifications.manage",
+    group: "Notifications",
+    label: "Manage message templates",
+  },
   { key: "branches.all", group: "Branches", label: "Work across all branches" },
   { key: "branches.manage", group: "Branches", label: "Add and edit branches" },
   {
@@ -318,6 +333,9 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "finance.transact",
       "finance.reconcile",
       "reports.view",
+      "notifications.view",
+      "notifications.send",
+      "notifications.manage",
     ],
   },
   {

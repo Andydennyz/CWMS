@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field.tsx";
 import { Spinner } from "@/components/ui/spinner.tsx";
 import { Textarea } from "@/components/ui/textarea.tsx";
+import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { api } from "@/convex/_generated/api.js";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import {
@@ -45,11 +46,15 @@ export default function CustomerForm({
   });
   const { register, control, handleSubmit, setValue, formState } = form;
   const { errors, isSubmitting } = formState;
-  const [fullName, phone, email] = useWatch({ control, name: ["fullName", "phone", "email"] });
+  const [fullName, phone, email, preferredChannel] = useWatch({
+    control,
+    name: ["fullName", "phone", "email", "preferredChannel"],
+  });
 
   const branchOptions: Record<string, string> = {};
   for (const branch of branches) {
-    if (branch.active || branch._id === customer?.branchId) branchOptions[branch._id] = branch.name;
+    if (branch.active || branch._id === customer?.branchId)
+      branchOptions[branch._id] = branch.name;
   }
   // Staff limited to one branch may still edit customers registered elsewhere.
   if (customer && !branchOptions[customer.branchId]) {
@@ -80,19 +85,41 @@ export default function CustomerForm({
     }
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setValue("latitude", position.coords.latitude.toFixed(6), { shouldValidate: true });
-        setValue("longitude", position.coords.longitude.toFixed(6), { shouldValidate: true });
+        setValue("latitude", position.coords.latitude.toFixed(6), {
+          shouldValidate: true,
+        });
+        setValue("longitude", position.coords.longitude.toFixed(6), {
+          shouldValidate: true,
+        });
       },
-      () => toast.error("Location is blocked. Allow it in your browser settings and try again."),
+      () =>
+        toast.error(
+          "Location is blocked. Allow it in your browser settings and try again.",
+        ),
     );
   };
 
-  const select = (name: SelectName, label: string, options: Record<string, string>) => (
+  const select = (
+    name: SelectName,
+    label: string,
+    options: Record<string, string>,
+  ) => (
     <Controller
       control={control}
       name={name}
       render={({ field }) => (
-        <SelectField label={label} value={field.value} onChange={field.onChange} options={options} error={errors[name]?.message} />
+        <SelectField
+          label={label}
+          value={field.value}
+          onChange={(value) => {
+            if (name === "preferredChannel" && value !== field.value) {
+              setValue("messageConsent", false, { shouldDirty: true });
+            }
+            field.onChange(value);
+          }}
+          options={options}
+          error={errors[name]?.message}
+        />
       )}
     />
   );
@@ -100,16 +127,60 @@ export default function CustomerForm({
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Full name" placeholder="Jane Wanjiru" error={errors.fullName?.message} {...register("fullName")} />
-        <TextField label="Phone number" type="tel" placeholder="0712 345 678" error={errors.phone?.message} {...register("phone")} />
-        <TextField label="Alternative phone" type="tel" error={errors.altPhone?.message} {...register("altPhone")} />
-        <TextField label="Email" type="email" placeholder="jane@example.com" error={errors.email?.message} {...register("email")} />
+        <TextField
+          label="Full name"
+          placeholder="Jane Wanjiru"
+          error={errors.fullName?.message}
+          {...register("fullName")}
+        />
+        <TextField
+          label="Phone number"
+          type="tel"
+          placeholder="0712 345 678"
+          error={errors.phone?.message}
+          {...register("phone")}
+        />
+        <TextField
+          label="Alternative phone"
+          type="tel"
+          error={errors.altPhone?.message}
+          {...register("altPhone")}
+        />
+        <TextField
+          label="Email"
+          type="email"
+          placeholder="jane@example.com"
+          error={errors.email?.message}
+          {...register("email")}
+        />
       </div>
-      <DuplicateWarning phone={phone} email={email} fullName={fullName} excludeId={customer?._id} />
-      <TextField label="Physical address" placeholder="Estate, street, house number" error={errors.address?.message} {...register("address")} />
+      <DuplicateWarning
+        phone={phone}
+        email={email}
+        fullName={fullName}
+        excludeId={customer?._id}
+      />
+      <TextField
+        label="Physical address"
+        placeholder="Estate, street, house number"
+        error={errors.address?.message}
+        {...register("address")}
+      />
       <div className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
-        <TextField label="Latitude" inputMode="decimal" placeholder="-1.2921" error={errors.latitude?.message} {...register("latitude")} />
-        <TextField label="Longitude" inputMode="decimal" placeholder="36.8219" error={errors.longitude?.message} {...register("longitude")} />
+        <TextField
+          label="Latitude"
+          inputMode="decimal"
+          placeholder="-1.2921"
+          error={errors.latitude?.message}
+          {...register("latitude")}
+        />
+        <TextField
+          label="Longitude"
+          inputMode="decimal"
+          placeholder="36.8219"
+          error={errors.longitude?.message}
+          {...register("longitude")}
+        />
         <Button type="button" variant="secondary" onClick={useMyLocation}>
           <LocateFixed />
           Use this device's location
@@ -121,6 +192,24 @@ export default function CustomerForm({
         {select("status", "Status", CUSTOMER_STATUSES)}
         {select("branchId", "Home branch", branchOptions)}
       </div>
+      <Controller
+        control={control}
+        name="messageConsent"
+        render={({ field }) => (
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox
+              checked={field.value}
+              disabled={preferredChannel === "phone"}
+              onCheckedChange={(checked) => field.onChange(checked === true)}
+              aria-invalid={Boolean(errors.messageConsent)}
+            />
+            <span>
+              Customer has explicitly opted in to service updates on their
+              preferred channel. Choose SMS, WhatsApp or email to enable this.
+            </span>
+          </label>
+        )}
+      />
       <Field data-invalid={!!errors.notes}>
         <FieldLabel htmlFor="notes">Notes</FieldLabel>
         <Textarea id="notes" rows={3} {...register("notes")} />

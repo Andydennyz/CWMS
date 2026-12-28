@@ -1,7 +1,11 @@
 import { v, type Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { contactChannel, customerCategory, customerStatus } from "../schema/customers";
+import {
+  contactChannel,
+  customerCategory,
+  customerStatus,
+} from "../schema/customers";
 import { EMAIL_PATTERN } from "../shared/customers";
 import { isValidPhone, normalizePhone } from "../shared/phone";
 import { branchScope, type Staff } from "./access";
@@ -19,6 +23,7 @@ export const customerFields = v.object({
   longitude: v.optional(v.number()),
   category: customerCategory,
   preferredChannel: contactChannel,
+  messageConsent: v.optional(v.boolean()),
   status: customerStatus,
   notes: v.optional(v.string()),
   branchId: v.id("branches"),
@@ -26,7 +31,8 @@ export const customerFields = v.object({
 
 function cleanPhone(value: string, label: string) {
   const phone = requireText(value, label, 30);
-  if (!isValidPhone(phone)) fail("BAD_REQUEST", `${label} is not a valid phone number`);
+  if (!isValidPhone(phone))
+    fail("BAD_REQUEST", `${label} is not a valid phone number`);
   return { display: phone, normalized: normalizePhone(phone) };
 }
 
@@ -45,12 +51,27 @@ export function cleanCustomer(input: Infer<typeof customerFields>) {
     ? cleanPhone(input.altPhone, "Alternative phone number")
     : undefined;
   if (alt?.normalized === phone.normalized) {
-    fail("BAD_REQUEST", "The alternative number must differ from the main number");
+    fail(
+      "BAD_REQUEST",
+      "The alternative number must differ from the main number",
+    );
   }
   const email = optionalText(input.email, "Email")?.toLowerCase();
-  if (email && !EMAIL_PATTERN.test(email)) fail("BAD_REQUEST", "Enter a valid email address");
+  if (email && !EMAIL_PATTERN.test(email))
+    fail("BAD_REQUEST", "Enter a valid email address");
   if (input.preferredChannel === "email" && !email) {
     fail("BAD_REQUEST", "Add an email address or pick another channel");
+  }
+  if (
+    input.messageConsent &&
+    input.preferredChannel !== "sms" &&
+    input.preferredChannel !== "whatsapp" &&
+    input.preferredChannel !== "email"
+  ) {
+    fail(
+      "BAD_REQUEST",
+      "Choose SMS, WhatsApp or email before recording messaging consent",
+    );
   }
   if ((input.latitude === undefined) !== (input.longitude === undefined)) {
     fail("BAD_REQUEST", "Provide both latitude and longitude");
@@ -88,16 +109,25 @@ export async function assertPhonesFree(
       .take(2);
     const alternative = await ctx.db
       .query("customers")
-      .withIndex("by_altPhoneNormalized", (q) => q.eq("altPhoneNormalized", phone))
+      .withIndex("by_altPhoneNormalized", (q) =>
+        q.eq("altPhoneNormalized", phone),
+      )
       .take(2);
     const owner = [...primary, ...alternative].find((c) => c._id !== excludeId);
     if (owner) {
-      fail("CONFLICT", `This number belongs to ${owner.fullName} (${owner.number})`);
+      fail(
+        "CONFLICT",
+        `This number belongs to ${owner.fullName} (${owner.number})`,
+      );
     }
   }
 }
 
-export async function assertBranch(ctx: MutationCtx, staff: Staff, branchId: Id<"branches">) {
+export async function assertBranch(
+  ctx: MutationCtx,
+  staff: Staff,
+  branchId: Id<"branches">,
+) {
   branchScope(staff, branchId);
   const branch = await ctx.db.get("branches", branchId);
   if (!branch?.active) fail("BAD_REQUEST", "Choose an active branch");
@@ -110,10 +140,26 @@ export async function registerCustomer(
 ): Promise<Id<"customers">> {
   const fields = cleanCustomer(input);
   await assertBranch(ctx, staff, fields.branchId);
-  await assertPhonesFree(ctx, [fields.phoneNormalized, fields.altPhoneNormalized]);
+  await assertPhonesFree(ctx, [
+    fields.phoneNormalized,
+    fields.altPhoneNormalized,
+  ]);
 
   const number = await nextNumber(ctx, "CUS");
-  const record = { ...fields, number, registeredAt: new Date().toISOString() };
+  const consentAt =
+    input.messageConsent === true ? new Date().toISOString() : undefined;
+  const consentChannel =
+    consentAt && fields.preferredChannel !== "phone"
+      ? fields.preferredChannel
+      : undefined;
+  const record = {
+    ...fields,
+    number,
+    registeredAt: new Date().toISOString(),
+    messageConsentChannel: consentChannel,
+    messageConsentAt: consentChannel ? consentAt : undefined,
+    messageConsentByUserId: consentChannel ? staff.user._id : undefined,
+  };
   const customerId = await ctx.db.insert("customers", record);
   await countCustomer(ctx, record, 1);
   await logAudit(ctx, staff, {

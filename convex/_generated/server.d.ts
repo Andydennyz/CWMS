@@ -39,9 +39,17 @@ type Env = {
   readonly MPESA_ENVIRONMENT: "sandbox" | "production" | undefined;
   readonly MPESA_PASSKEY: string | undefined;
   readonly MPESA_SHORTCODE: string | undefined;
+  readonly NOTIFICATIONS_APP_URL: string | undefined;
   readonly PAYSTACK_RETURN_URL: string | undefined;
   readonly PAYSTACK_SECRET_KEY: string | undefined;
   readonly PAYSTACK_WEBHOOK_SECRET: string | undefined;
+  readonly RESEND_API_KEY: string | undefined;
+  readonly RESEND_FROM_EMAIL: string | undefined;
+  readonly TWILIO_ACCOUNT_SID: string | undefined;
+  readonly TWILIO_AUTH_TOKEN: string | undefined;
+  readonly TWILIO_SMS_FROM: string | undefined;
+  readonly TWILIO_STATUS_CALLBACK_URL: string | undefined;
+  readonly TWILIO_WHATSAPP_FROM: string | undefined;
 };
 
 /**

@@ -17,6 +17,14 @@ const app = defineApp({
     PAYSTACK_SECRET_KEY: v.optional(v.string()),
     PAYSTACK_WEBHOOK_SECRET: v.optional(v.string()),
     PAYSTACK_RETURN_URL: v.optional(v.string()),
+    NOTIFICATIONS_APP_URL: v.optional(v.string()),
+    TWILIO_ACCOUNT_SID: v.optional(v.string()),
+    TWILIO_AUTH_TOKEN: v.optional(v.string()),
+    TWILIO_SMS_FROM: v.optional(v.string()),
+    TWILIO_WHATSAPP_FROM: v.optional(v.string()),
+    TWILIO_STATUS_CALLBACK_URL: v.optional(v.string()),
+    RESEND_API_KEY: v.optional(v.string()),
+    RESEND_FROM_EMAIL: v.optional(v.string()),
   },
 });
 

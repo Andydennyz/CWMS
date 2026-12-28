@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { darajaCallback } from "./mpesa";
 import { paystackWebhook } from "./paystack";
+import { receiveTwilioStatus } from "./notifications";
 
 const http = httpRouter();
 
@@ -17,6 +18,12 @@ http.route({
   path: "/paystack/webhook",
   method: "POST",
   handler: paystackWebhook,
+});
+
+http.route({
+  path: "/notifications/twilio-status",
+  method: "POST",
+  handler: receiveTwilioStatus,
 });
 
 http.route({

@@ -149,6 +149,39 @@ Use the CSV or Excel XML export for spreadsheet analysis, or print/save the
 report as PDF. Existing system roles can receive `reports.view` by running
 `migrations:addReportsPermissions` once from the Convex dashboard.
 
+## Notifications
+
+Notifications supports consent-gated manual messages and automatic updates for
+shared carpet quotes, carpet stage changes, pickup/delivery confirmations and
+vehicles that pass car-wash inspection. Staff can edit branch-specific SMS,
+WhatsApp and email templates, review message history, and retry eligible
+failures. Only active customers with recorded consent for their current
+preferred channel can be messaged; changing that preference clears consent.
+Grant `notifications.view`, `notifications.send` and `notifications.manage` only
+to the roles that need those capabilities. Existing system roles can receive
+their defaults by running `migrations:addNotificationPermissions` once from the
+Convex dashboard.
+
+Configure these values in Convex environment settings (never in `VITE_*`
+variables):
+
+- `NOTIFICATIONS_APP_URL`: the public HTTPS application origin used to build
+  quote and pickup/delivery confirmation links.
+- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_SMS_FROM` and
+  `TWILIO_WHATSAPP_FROM`: Twilio credentials and sender addresses.
+- `TWILIO_STATUS_CALLBACK_URL`: the exact HTTPS endpoint
+  `https://<your-deployment>.convex.site/notifications/twilio-status`. Set this
+  as the Twilio status callback URL; the callback validates Twilio's signature.
+- `RESEND_API_KEY` and `RESEND_FROM_EMAIL`: Resend credentials and a verified
+  sender address.
+
+Twilio reports delivery status for SMS and WhatsApp. For WhatsApp messages
+outside Twilio's allowed customer-service window, configure an approved
+WhatsApp template and enter its Content SID in that branch's template. Email
+status records that Resend accepted the message; it does not verify inbox
+delivery. If provider credentials are absent or a link cannot be built, the
+message history records the failure instead of silently reporting success.
+
 ## Run with Docker
 
 The production image runs the TanStack Start server on Node.js and uses Nginx

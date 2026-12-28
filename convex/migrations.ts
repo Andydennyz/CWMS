@@ -6,6 +6,7 @@ const BILLING_PREFIXES = ["pos.", "billing."];
 const INVENTORY_PREFIXES = ["inventory."];
 const FINANCE_PREFIXES = ["finance."];
 const REPORTS_PREFIXES = ["reports."];
+const NOTIFICATION_PREFIXES = ["notifications."];
 
 /**
  * Roles seeded before car wash operations existed get its default permissions.
@@ -151,6 +152,36 @@ export const addReportsPermissions = internalMutation({
         (permission) =>
           REPORTS_PREFIXES.some((prefix) => permission.startsWith(prefix)) &&
           !role.permissions.includes(permission),
+      );
+      if (added.length === 0) continue;
+      await ctx.db.patch("roles", role._id, {
+        permissions: [...role.permissions.filter(isPermission), ...added],
+      });
+      updated += 1;
+    }
+    return updated;
+  },
+});
+
+/**
+ * Adds Notifications permissions to existing system roles without removing
+ * custom grants.
+ */
+export const addNotificationPermissions = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    let updated = 0;
+    for (const defaults of DEFAULT_ROLES) {
+      const role = await ctx.db
+        .query("roles")
+        .withIndex("by_key", (q) => q.eq("key", defaults.key))
+        .first();
+      if (!role || !role.system || role.fullAccess) continue;
+      const added = defaults.permissions.filter(
+        (permission) =>
+          NOTIFICATION_PREFIXES.some((prefix) =>
+            permission.startsWith(prefix),
+          ) && !role.permissions.includes(permission),
       );
       if (added.length === 0) continue;
       await ctx.db.patch("roles", role._id, {

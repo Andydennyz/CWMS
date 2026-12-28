@@ -72,7 +72,12 @@ export const NAV_ITEMS: NavItem[] = [
     icon: ChartColumn,
     anyOf: ["reports.view"],
   },
-  { label: "Notifications", to: "/notifications", icon: Bell, planned: true },
+  {
+    label: "Notifications",
+    to: "/notifications",
+    icon: Bell,
+    anyOf: ["notifications.view"],
+  },
   {
     label: "Settings",
     to: "/settings",

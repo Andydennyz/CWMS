@@ -40,6 +40,11 @@ export const customerTables = {
     longitude: v.optional(v.number()),
     category: customerCategory,
     preferredChannel: contactChannel,
+    messageConsentChannel: v.optional(
+      v.union(v.literal("sms"), v.literal("whatsapp"), v.literal("email")),
+    ),
+    messageConsentAt: v.optional(v.string()),
+    messageConsentByUserId: v.optional(v.id("users")),
     status: customerStatus,
     notes: v.optional(v.string()),
     branchId: v.id("branches"),

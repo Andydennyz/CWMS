@@ -18,7 +18,13 @@ import { nextNumber, recordDay } from "../lib/counters";
 import { assertBranch, registerCustomer } from "../lib/customers";
 import { fail, optionalText, requireText } from "../lib/errors";
 import { consumeWashJobStart } from "../lib/inventory";
-import { commissionFor, stageIndex, stageLabel, type Stage } from "../shared/carWash";
+import { queueCustomerNotification } from "../lib/notifications";
+import {
+  commissionFor,
+  stageIndex,
+  stageLabel,
+  type Stage,
+} from "../shared/carWash";
 import { businessDay } from "../shared/time";
 import { cleanVehicle, vehicleFields } from "./vehicles";
 
@@ -51,7 +57,8 @@ async function resolveCustomer(
   }
   const customer = await ctx.db.get("customers", customerId);
   if (!customer) fail("NOT_FOUND", "Customer not found");
-  if (customer.status === "blocked") fail("FORBIDDEN", `${customer.fullName} is blocked`);
+  if (customer.status === "blocked")
+    fail("FORBIDDEN", `${customer.fullName} is blocked`);
   return customer;
 }
 
@@ -66,17 +73,28 @@ async function resolveVehicle(
   const fields = await cleanVehicle(ctx, input);
   const existing = await ctx.db
     .query("vehicles")
-    .withIndex("by_plateNormalized", (q) => q.eq("plateNormalized", fields.plateNormalized))
+    .withIndex("by_plateNormalized", (q) =>
+      q.eq("plateNormalized", fields.plateNormalized),
+    )
     .first();
   if (!existing) {
-    const vehicleId = await ctx.db.insert("vehicles", { ...fields, customerId: customer._id });
+    const vehicleId = await ctx.db.insert("vehicles", {
+      ...fields,
+      customerId: customer._id,
+    });
     return { vehicleId, fields };
   }
   const open = await ctx.db
     .query("washJobs")
-    .withIndex("by_vehicleId_and_status", (q) => q.eq("vehicleId", existing._id).eq("status", "open"))
+    .withIndex("by_vehicleId_and_status", (q) =>
+      q.eq("vehicleId", existing._id).eq("status", "open"),
+    )
     .first();
-  if (open) fail("CONFLICT", `${existing.plate} is already in the queue as ${open.number}`);
+  if (open)
+    fail(
+      "CONFLICT",
+      `${existing.plate} is already in the queue as ${open.number}`,
+    );
   if (existing.customerId !== customer._id) {
     await logAudit(ctx, staff, {
       action: "vehicle.transferred",
@@ -86,7 +104,10 @@ async function resolveVehicle(
       branchId,
     });
   }
-  await ctx.db.patch("vehicles", existing._id, { ...fields, customerId: customer._id });
+  await ctx.db.patch("vehicles", existing._id, {
+    ...fields,
+    customerId: customer._id,
+  });
   return { vehicleId: existing._id, fields };
 }
 
@@ -96,14 +117,22 @@ function cleanDiscount(
   reason: string | undefined,
   subtotalCents: number,
 ) {
-  if (discountCents === 0) return { discountCents: 0, discountReason: undefined };
+  if (discountCents === 0)
+    return { discountCents: 0, discountReason: undefined };
   if (!staff.permissions.includes("payments.credit")) {
     fail("FORBIDDEN", "Your role cannot give discounts");
   }
-  if (!Number.isInteger(discountCents) || discountCents < 0 || discountCents > subtotalCents) {
+  if (
+    !Number.isInteger(discountCents) ||
+    discountCents < 0 ||
+    discountCents > subtotalCents
+  ) {
     fail("BAD_REQUEST", "The discount cannot exceed the price");
   }
-  return { discountCents, discountReason: requireText(reason ?? "", "Discount reason", 200) };
+  return {
+    discountCents,
+    discountReason: requireText(reason ?? "", "Discount reason", 200),
+  };
 }
 
 const subtotalOf = (items: Doc<"washJobs">["items"]) =>
@@ -125,12 +154,28 @@ export const checkIn = mutation({
   handler: async (ctx, args): Promise<Id<"washJobs">> => {
     const staff = await requirePermission(ctx, "washes.operate");
     await assertBranch(ctx, staff, args.branchId);
-    const customer = await resolveCustomer(ctx, staff, args.customer, args.branchId);
-    const { vehicleId, fields } = await resolveVehicle(ctx, staff, args.vehicle, customer, args.branchId);
+    const customer = await resolveCustomer(
+      ctx,
+      staff,
+      args.customer,
+      args.branchId,
+    );
+    const { vehicleId, fields } = await resolveVehicle(
+      ctx,
+      staff,
+      args.vehicle,
+      customer,
+      args.branchId,
+    );
 
     const items = await buildItems(ctx, args.serviceIds, fields.size);
     const subtotalCents = subtotalOf(items);
-    const discount = cleanDiscount(staff, args.discountCents, args.discountReason, subtotalCents);
+    const discount = cleanDiscount(
+      staff,
+      args.discountCents,
+      args.discountReason,
+      subtotalCents,
+    );
     const totalCents = subtotalCents - discount.discountCents;
     const attendant = args.attendantId
       ? await requireAttendant(ctx, args.attendantId, args.branchId)
@@ -148,7 +193,9 @@ export const checkIn = mutation({
       customerName: customer.fullName,
       customerPhone: customer.phone,
       plate: fields.plate,
-      vehicleLabel: [fields.color, fields.make, fields.model].filter(Boolean).join(" "),
+      vehicleLabel: [fields.color, fields.make, fields.model]
+        .filter(Boolean)
+        .join(" "),
       size: fields.size,
       items,
       subtotalCents,
@@ -166,12 +213,29 @@ export const checkIn = mutation({
       arrivedAt,
     });
     if (args.bayId) {
-      const bay = await claimBay(ctx, args.bayId, { _id: jobId, branchId: args.branchId });
-      await ctx.db.patch("washJobs", jobId, { bayId: bay._id, bayName: bay.name });
+      const bay = await claimBay(ctx, args.bayId, {
+        _id: jobId,
+        branchId: args.branchId,
+      });
+      await ctx.db.patch("washJobs", jobId, {
+        bayId: bay._id,
+        bayName: bay.name,
+      });
     }
-    await recordDay(ctx, "washJobs", args.branchId, businessDay(new Date(arrivedAt)), 1);
-    await logJob(ctx, staff, { _id: jobId, number, branchId: args.branchId }, "checked_in",
-      `Checked in ${fields.plate} for ${customer.fullName}`);
+    await recordDay(
+      ctx,
+      "washJobs",
+      args.branchId,
+      businessDay(new Date(arrivedAt)),
+      1,
+    );
+    await logJob(
+      ctx,
+      staff,
+      { _id: jobId, number, branchId: args.branchId },
+      "checked_in",
+      `Checked in ${fields.plate} for ${customer.fullName}`,
+    );
     return jobId;
   },
 });
@@ -187,20 +251,30 @@ export const assign = mutation({
     const staff = await requirePermission(ctx, "washes.operate");
     const job = await requireOpenJob(ctx, staff, args.jobId);
     // Bays are free and commission is settled once the work has passed.
-    if (job.passedAt) fail("BAD_REQUEST", "This vehicle already passed inspection");
+    if (job.passedAt)
+      fail("BAD_REQUEST", "This vehicle already passed inspection");
     const patch: Partial<Doc<"washJobs">> = {};
     const notes: string[] = [];
 
-    if (args.attendantId !== undefined && args.attendantId !== (job.attendantId ?? null)) {
+    if (
+      args.attendantId !== undefined &&
+      args.attendantId !== (job.attendantId ?? null)
+    ) {
       const attendant = args.attendantId
         ? await requireAttendant(ctx, args.attendantId, job.branchId)
         : undefined;
       patch.attendantId = attendant?._id;
       patch.attendantName = attendant?.fullName;
-      notes.push(attendant ? `attendant ${attendant.fullName}` : "attendant removed");
+      notes.push(
+        attendant ? `attendant ${attendant.fullName}` : "attendant removed",
+      );
       const { stages } = await washSettings(ctx);
       const assigned = stages.find((s) => s.key === "assigned" && s.enabled);
-      if (attendant && assigned && stageIndex(stages, job.stage) < stageIndex(stages, "assigned")) {
+      if (
+        attendant &&
+        assigned &&
+        stageIndex(stages, job.stage) < stageIndex(stages, "assigned")
+      ) {
         patch.stage = "assigned";
       }
     }
@@ -245,11 +319,13 @@ export const setStage = mutation({
     const staff = await requireStaff(ctx);
     const operator = staff.permissions.includes("washes.operate");
     const performer = staff.permissions.includes("washes.perform");
-    if (!operator && !performer) fail("FORBIDDEN", "Your role does not allow this");
+    if (!operator && !performer)
+      fail("FORBIDDEN", "Your role does not allow this");
     const job = await requireOpenJob(ctx, staff, args.jobId);
     const { stages } = await washSettings(ctx);
     const target = stages.find((s) => s.key === args.stage && s.enabled);
-    if (!target || target.key === "collected") fail("BAD_REQUEST", "That stage is not available");
+    if (!target || target.key === "collected")
+      fail("BAD_REQUEST", "That stage is not available");
     if (target.key === job.stage) return null;
 
     const inspection = stageIndex(stages, "inspection");
@@ -257,7 +333,8 @@ export const setStage = mutation({
     const from = stageIndex(stages, job.stage);
     // Past inspection, only Ready and Completed exist; before it, nothing may skip over.
     if (job.passedAt) {
-      if (to <= inspection) fail("BAD_REQUEST", "This vehicle already passed inspection");
+      if (to <= inspection)
+        fail("BAD_REQUEST", "This vehicle already passed inspection");
     } else if (to > inspection) {
       fail("BAD_REQUEST", "Quality inspection must pass first");
     }
@@ -272,17 +349,28 @@ export const setStage = mutation({
       stage: target.key,
       startedAt: startsWork ? new Date().toISOString() : job.startedAt,
     });
-    await logJob(ctx, staff, job, "stage", `${stageLabel(stages, job.stage)} to ${target.label}`);
+    await logJob(
+      ctx,
+      staff,
+      job,
+      "stage",
+      `${stageLabel(stages, job.stage)} to ${target.label}`,
+    );
     return null;
   },
 });
 
 export const inspect = mutation({
-  args: { jobId: v.id("washJobs"), passed: v.boolean(), notes: v.optional(v.string()) },
+  args: {
+    jobId: v.id("washJobs"),
+    passed: v.boolean(),
+    notes: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "washes.inspect");
     const job = await requireOpenJob(ctx, staff, args.jobId);
-    if (job.stage !== "inspection") fail("BAD_REQUEST", "Send the job to quality inspection first");
+    if (job.stage !== "inspection")
+      fail("BAD_REQUEST", "Send the job to quality inspection first");
     const notes = optionalText(args.notes, "Notes", 1000);
 
     if (!args.passed) {
@@ -292,7 +380,13 @@ export const inspect = mutation({
         inspectedByName: staff.employee.fullName,
         inspectionNotes: reason,
       });
-      await logJob(ctx, staff, job, "inspection_failed", `Failed inspection: ${reason}`);
+      await logJob(
+        ctx,
+        staff,
+        job,
+        "inspection_failed",
+        `Failed inspection: ${reason}`,
+      );
       return null;
     }
     await freeBay(ctx, job);
@@ -303,7 +397,27 @@ export const inspect = mutation({
       inspectionNotes: notes,
       bayId: undefined,
     });
-    await logJob(ctx, staff, job, "inspection_passed", "Passed quality inspection");
+    await logJob(
+      ctx,
+      staff,
+      job,
+      "inspection_passed",
+      "Passed quality inspection",
+    );
+    const branch = await ctx.db.get("branches", job.branchId);
+    await queueCustomerNotification(ctx, {
+      branchId: job.branchId,
+      customerId: job.customerId,
+      eventKey: "wash_ready",
+      sourceId: job._id,
+      idempotencyKey: `wash_ready:${job._id}`,
+      variables: {
+        customerName: job.customerName,
+        jobNumber: job.number,
+        branchName: branch?.name ?? "",
+        branchPhone: branch?.phone ?? "",
+      },
+    });
     return null;
   },
 });
@@ -318,23 +432,50 @@ export const updateServices = mutation({
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "washes.operate");
     const job = await requireOpenJob(ctx, staff, args.jobId);
-    if (job.startedAt) fail("BAD_REQUEST", "Services cannot change after washing has started");
+    if (job.startedAt)
+      fail("BAD_REQUEST", "Services cannot change after washing has started");
     const items = await buildItems(ctx, args.serviceIds, job.size, job.items);
     const subtotalCents = subtotalOf(items);
     // An unchanged discount does not need the discount permission again.
     const discount =
-      args.discountCents === job.discountCents && args.discountCents <= subtotalCents
-        ? { discountCents: job.discountCents, discountReason: job.discountReason }
-        : cleanDiscount(staff, args.discountCents, args.discountReason, subtotalCents);
+      args.discountCents === job.discountCents &&
+      args.discountCents <= subtotalCents
+        ? {
+            discountCents: job.discountCents,
+            discountReason: job.discountReason,
+          }
+        : cleanDiscount(
+            staff,
+            args.discountCents,
+            args.discountReason,
+            subtotalCents,
+          );
     const totalCents = subtotalCents - discount.discountCents;
     if (totalCents < job.paidCents) {
-      fail("BAD_REQUEST", "The new total is below what was paid. Reverse a payment first");
+      fail(
+        "BAD_REQUEST",
+        "The new total is below what was paid. Reverse a payment first",
+      );
     }
     // Credit was authorised for the old amount; a bigger bill needs a new approval.
     const credit =
-      totalCents > job.totalCents ? { creditReason: undefined, creditByName: undefined } : {};
-    await saveJob(ctx, job, { items, subtotalCents, ...discount, totalCents, ...credit });
-    await logJob(ctx, staff, job, "services", `Services changed to ${items.map((i) => i.name).join(", ")}`);
+      totalCents > job.totalCents
+        ? { creditReason: undefined, creditByName: undefined }
+        : {};
+    await saveJob(ctx, job, {
+      items,
+      subtotalCents,
+      ...discount,
+      totalCents,
+      ...credit,
+    });
+    await logJob(
+      ctx,
+      staff,
+      job,
+      "services",
+      `Services changed to ${items.map((i) => i.name).join(", ")}`,
+    );
     return null;
   },
 });
@@ -344,16 +485,30 @@ export const approveCredit = mutation({
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "payments.credit");
     const job = await requireOpenJob(ctx, staff, args.jobId);
-    if (job.paidCents >= job.totalCents) fail("BAD_REQUEST", "This job is already paid");
+    if (job.paidCents >= job.totalCents)
+      fail("BAD_REQUEST", "This job is already paid");
     const reason = requireText(args.reason, "Reason", 300);
-    await saveJob(ctx, job, { creditReason: reason, creditByName: staff.employee.fullName });
-    await logJob(ctx, staff, job, "credit",
-      `Authorised credit of ${await moneyText(ctx, job.totalCents - job.paidCents)}: ${reason}`);
+    await saveJob(ctx, job, {
+      creditReason: reason,
+      creditByName: staff.employee.fullName,
+    });
+    await logJob(
+      ctx,
+      staff,
+      job,
+      "credit",
+      `Authorised credit of ${await moneyText(ctx, job.totalCents - job.paidCents)}: ${reason}`,
+    );
     return null;
   },
 });
 
-async function recordWork(ctx: MutationCtx, job: Doc<"washJobs">, rating: number | undefined, day: string) {
+async function recordWork(
+  ctx: MutationCtx,
+  job: Doc<"washJobs">,
+  rating: number | undefined,
+  day: string,
+) {
   if (!job.attendantId) return;
   const attendantId = job.attendantId;
   const { commission } = await washSettings(ctx);
@@ -363,7 +518,9 @@ async function recordWork(ctx: MutationCtx, job: Doc<"washJobs">, rating: number
     .unique();
   const minutes =
     job.startedAt && job.passedAt
-      ? Math.round((Date.parse(job.passedAt) - Date.parse(job.startedAt)) / 60_000)
+      ? Math.round(
+          (Date.parse(job.passedAt) - Date.parse(job.startedAt)) / 60_000,
+        )
       : undefined;
   await ctx.db.insert("washWork", {
     employeeId: attendantId,
@@ -393,15 +550,26 @@ export const release = mutation({
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "payments.record");
     const job = await requireOpenJob(ctx, staff, args.jobId);
-    if (!job.passedAt) fail("BAD_REQUEST", "Quality inspection must pass first");
+    if (!job.passedAt)
+      fail("BAD_REQUEST", "Quality inspection must pass first");
     if (job.paidCents < job.totalCents && !job.creditReason) {
-      fail("BAD_REQUEST", "Take payment or get credit authorised before release");
+      fail(
+        "BAD_REQUEST",
+        "Take payment or get credit authorised before release",
+      );
     }
     const { rating } = args;
-    if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
+    if (
+      rating !== undefined &&
+      (!Number.isInteger(rating) || rating < 1 || rating > 5)
+    ) {
       fail("BAD_REQUEST", "Rating must be from 1 to 5");
     }
-    const collectedByName = requireText(args.collectedByName, "Who collected the vehicle", 100);
+    const collectedByName = requireText(
+      args.collectedByName,
+      "Who collected the vehicle",
+      100,
+    );
     const collectedAt = new Date().toISOString();
     const day = businessDay(new Date(collectedAt));
 
@@ -428,11 +596,22 @@ export const cancel = mutation({
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "washes.operate");
     const job = await requireOpenJob(ctx, staff, args.jobId);
-    if (job.paidCents > 0) fail("BAD_REQUEST", "Reverse the payments before cancelling");
+    if (job.paidCents > 0)
+      fail("BAD_REQUEST", "Reverse the payments before cancelling");
     const reason = requireText(args.reason, "Reason", 300);
     await freeBay(ctx, job);
-    await saveJob(ctx, job, { status: "cancelled", cancelReason: reason, bayId: undefined });
-    await recordDay(ctx, "washJobs", job.branchId, businessDay(new Date(job.arrivedAt)), -1);
+    await saveJob(ctx, job, {
+      status: "cancelled",
+      cancelReason: reason,
+      bayId: undefined,
+    });
+    await recordDay(
+      ctx,
+      "washJobs",
+      job.branchId,
+      businessDay(new Date(job.arrivedAt)),
+      -1,
+    );
     await logJob(ctx, staff, job, "cancelled", `Cancelled: ${reason}`);
     return null;
   },

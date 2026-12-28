@@ -24,6 +24,7 @@ const AUDIT_LABELS = {
   longitude: "Longitude",
   category: "Category",
   preferredChannel: "Preferred channel",
+  messageConsentChannel: "Messaging consent",
   status: "Status",
   notes: "Notes",
 };
@@ -44,14 +45,45 @@ export const update = mutation({
     if (!existing) fail("NOT_FOUND", "Customer not found");
     const fields = cleanCustomer(args.customer);
     // Keeping the current home branch is fine; moving one needs access to the target.
-    if (fields.branchId !== existing.branchId) await assertBranch(ctx, staff, fields.branchId);
+    if (fields.branchId !== existing.branchId)
+      await assertBranch(ctx, staff, fields.branchId);
     await assertPhonesFree(
       ctx,
       [fields.phoneNormalized, fields.altPhoneNormalized],
       existing._id,
     );
 
-    const changes = diffFields<Record<string, unknown>>(existing, fields, AUDIT_LABELS);
+    const consentChannel =
+      args.customer.messageConsent === true
+        ? fields.preferredChannel === "phone"
+          ? undefined
+          : fields.preferredChannel
+        : args.customer.messageConsent === false ||
+            existing.messageConsentChannel !== fields.preferredChannel
+          ? undefined
+          : existing.messageConsentChannel;
+    const consentAt = consentChannel
+      ? consentChannel === existing.messageConsentChannel
+        ? (existing.messageConsentAt ?? new Date().toISOString())
+        : new Date().toISOString()
+      : undefined;
+    const consentByUserId = consentChannel
+      ? consentChannel === existing.messageConsentChannel
+        ? existing.messageConsentByUserId
+        : staff.user._id
+      : undefined;
+    const changes = diffFields<Record<string, unknown>>(
+      existing,
+      fields,
+      AUDIT_LABELS,
+    );
+    if (existing.messageConsentChannel !== consentChannel) {
+      changes.push({
+        field: "Messaging consent",
+        before: existing.messageConsentChannel ?? "not consented",
+        after: consentChannel ?? "not consented",
+      });
+    }
     if (fields.branchId !== existing.branchId) {
       const from = await ctx.db.get("branches", existing.branchId);
       const to = await ctx.db.get("branches", fields.branchId);
@@ -59,8 +91,16 @@ export const update = mutation({
     }
     if (changes.length === 0) return null;
 
-    await ctx.db.patch("customers", existing._id, fields);
-    if (fields.branchId !== existing.branchId || fields.category !== existing.category) {
+    await ctx.db.patch("customers", existing._id, {
+      ...fields,
+      messageConsentChannel: consentChannel,
+      messageConsentAt: consentAt,
+      messageConsentByUserId: consentByUserId,
+    });
+    if (
+      fields.branchId !== existing.branchId ||
+      fields.category !== existing.category
+    ) {
       await countCustomer(ctx, existing, -1);
       await countCustomer(ctx, { ...existing, ...fields }, 1);
     }
@@ -80,7 +120,8 @@ export const setStatus = mutation({
   args: { customerIds: v.array(v.id("customers")), status: customerStatus },
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "customers.manage");
-    if (args.customerIds.length > 100) fail("BAD_REQUEST", "Select up to 100 customers");
+    if (args.customerIds.length > 100)
+      fail("BAD_REQUEST", "Select up to 100 customers");
     let updated = 0;
     for (const customerId of args.customerIds) {
       const customer = await ctx.db.get("customers", customerId);
@@ -91,7 +132,9 @@ export const setStatus = mutation({
         entityType: "customer",
         entityId: customerId,
         summary: `Changed status of ${customer.fullName} (${customer.number})`,
-        changes: [{ field: "Status", before: customer.status, after: args.status }],
+        changes: [
+          { field: "Status", before: customer.status, after: args.status },
+        ],
         branchId: customer.branchId,
       });
       updated += 1;
@@ -114,6 +157,9 @@ export const exportPage = mutation({
         branchId: staff.employee.branchId,
       });
     }
-    return await ctx.db.query("customers").order("desc").paginate(args.paginationOpts);
+    return await ctx.db
+      .query("customers")
+      .order("desc")
+      .paginate(args.paginationOpts);
   },
 });

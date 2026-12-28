@@ -8,6 +8,7 @@ import { coreTables } from "./schema/core";
 import { customerTables } from "./schema/customers";
 import { financeTables } from "./schema/finance";
 import { inventoryTables } from "./schema/inventory";
+import { notificationTables } from "./schema/notifications";
 import { paymentTables } from "./schema/payments";
 import { staffTables } from "./schema/staff";
 
@@ -21,6 +22,7 @@ export default defineSchema({
   ...paymentTables,
   ...billingTables,
   ...inventoryTables,
+  ...notificationTables,
   ...financeTables,
   ...auditTables,
 });

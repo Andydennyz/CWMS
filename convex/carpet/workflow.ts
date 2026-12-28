@@ -4,6 +4,7 @@ import { mutation, query } from "../_generated/server";
 import { branchScope, requirePermission } from "../lib/access";
 import { fail, optionalText, requireText } from "../lib/errors";
 import { consumeCarpetStage } from "../lib/inventory";
+import { queueCustomerNotification } from "../lib/notifications";
 import { carpetQualityChecklist } from "../schema/carpetWorkflow";
 import {
   CARPET_QUALITY_CHECKS,
@@ -169,7 +170,7 @@ export const move = mutation({
       stageKey: next.key,
       stageName: next.name,
     });
-    await ctx.db.insert("carpetStageHistory", {
+    const historyId = await ctx.db.insert("carpetStageHistory", {
       carpetId: carpet._id,
       orderId: carpet.orderId,
       branchId: carpet.branchId,
@@ -183,6 +184,21 @@ export const move = mutation({
       changedByEmployeeId: staff.employee._id,
       changedByName: staff.employee.fullName,
     });
+    const order = await ctx.db.get("carpetOrders", carpet.orderId);
+    if (order) {
+      await queueCustomerNotification(ctx, {
+        branchId: carpet.branchId,
+        customerId: order.customerId,
+        eventKey: "carpet_stage",
+        sourceId: historyId,
+        idempotencyKey: `carpet_stage:${historyId}`,
+        variables: {
+          customerName: order.customerName,
+          orderNumber: order.number,
+          stageName: next.name,
+        },
+      });
+    }
     return { stageKey: next.key, stageName: next.name };
   },
 });
@@ -262,7 +278,7 @@ export const inspect = mutation({
       stageKey: destination.key,
       stageName: destination.name,
     });
-    await ctx.db.insert("carpetStageHistory", {
+    const historyId = await ctx.db.insert("carpetStageHistory", {
       carpetId: carpet._id,
       orderId: carpet.orderId,
       branchId: carpet.branchId,
@@ -279,6 +295,21 @@ export const inspect = mutation({
       changedByEmployeeId: staff.employee._id,
       changedByName: staff.employee.fullName,
     });
+    const order = await ctx.db.get("carpetOrders", carpet.orderId);
+    if (order) {
+      await queueCustomerNotification(ctx, {
+        branchId: carpet.branchId,
+        customerId: order.customerId,
+        eventKey: "carpet_stage",
+        sourceId: historyId,
+        idempotencyKey: `carpet_stage:${historyId}`,
+        variables: {
+          customerName: order.customerName,
+          orderNumber: order.number,
+          stageName: destination.name,
+        },
+      });
+    }
     return { result: isFailure ? "failed" : "passed", ...destination };
   },
 });

@@ -8,6 +8,7 @@ import {
 import { branchScope, requirePermission, requireStaff } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { fail, optionalText, requireText } from "../lib/errors";
+import { publicAppLink, queueCustomerNotification } from "../lib/notifications";
 import { effectivePermissions } from "../shared/permissions";
 import { hashQuoteToken, newQuoteToken } from "../shared/carpetQuote";
 import { isDay } from "../shared/time";
@@ -16,6 +17,39 @@ import type { Id } from "../_generated/dataModel";
 
 const LINK_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+
+async function queueStopNotification(
+  ctx: MutationCtx,
+  stop: {
+    _id: Id<"carpetDeliveryStops">;
+    branchId: Id<"branches">;
+    kind: "pickup" | "delivery";
+  },
+  order: {
+    _id: Id<"carpetOrders">;
+    customerId: Id<"customers">;
+    customerName: string;
+    number: string;
+  },
+  token: string,
+  tokenHash: string,
+) {
+  const confirmationLink = publicAppLink(`/carpet-delivery/${token}`);
+  await queueCustomerNotification(ctx, {
+    branchId: stop.branchId,
+    customerId: order.customerId,
+    eventKey: "pickup_delivery",
+    sourceId: stop._id,
+    idempotencyKey: `pickup_delivery:${stop._id}:${tokenHash}`,
+    variables: {
+      customerName: order.customerName,
+      orderNumber: order.number,
+      stopKind: stop.kind,
+      confirmationUrl: confirmationLink.href,
+    },
+    linkError: confirmationLink.error,
+  });
+}
 
 async function updateRunStatus(
   ctx: MutationCtx,
@@ -424,6 +458,8 @@ export const completeStop = mutation({
     if (stop.status !== "pending") {
       fail("CONFLICT", "This stop is no longer pending");
     }
+    const order = await ctx.db.get("carpetOrders", stop.orderId);
+    if (!order) fail("NOT_FOUND", "Carpet order not found");
     const note = optionalText(args.note, "Stop note", 500);
     if (stop.kind === "pickup") {
       const count = args.actualCarpetCount;
@@ -450,6 +486,7 @@ export const completeStop = mutation({
       }
       const token = newQuoteToken();
       const expiresAt = Date.now() + LINK_LIFETIME_MS;
+      const tokenHash = await hashQuoteToken(token);
       await ctx.db.patch("carpetDeliveryStops", stop._id, {
         status: "driver_completed",
         actualCarpetCount: count,
@@ -457,14 +494,14 @@ export const completeStop = mutation({
         driverCompletedAt: new Date().toISOString(),
         driverCompletedByEmployeeId: staff.employee._id,
         driverCompletedByName: staff.employee.fullName,
-        customerTokenHash: await hashQuoteToken(token),
+        customerTokenHash: tokenHash,
         customerTokenExpiresAt: expiresAt,
       });
+      await queueStopNotification(ctx, stop, order, token, tokenHash);
       await updateRunStatus(ctx, run._id);
       return { status: "driver_completed" as const, token, expiresAt };
     }
 
-    const order = await ctx.db.get("carpetOrders", stop.orderId);
     const carpets = await ctx.db
       .query("carpets")
       .withIndex("by_orderId", (q) => q.eq("orderId", stop.orderId))
@@ -482,15 +519,17 @@ export const completeStop = mutation({
 
     const token = newQuoteToken();
     const expiresAt = Date.now() + LINK_LIFETIME_MS;
+    const tokenHash = await hashQuoteToken(token);
     await ctx.db.patch("carpetDeliveryStops", stop._id, {
       status: "driver_completed",
       driverNote: note,
       driverCompletedAt: new Date().toISOString(),
       driverCompletedByEmployeeId: staff.employee._id,
       driverCompletedByName: staff.employee.fullName,
-      customerTokenHash: await hashQuoteToken(token),
+      customerTokenHash: tokenHash,
       customerTokenExpiresAt: expiresAt,
     });
+    await queueStopNotification(ctx, stop, order, token, tokenHash);
     await updateRunStatus(ctx, run._id);
     return { status: "driver_completed" as const, token, expiresAt };
   },
@@ -519,10 +558,14 @@ export const issueConfirmationLink = mutation({
     }
     const token = newQuoteToken();
     const expiresAt = Date.now() + LINK_LIFETIME_MS;
+    const tokenHash = await hashQuoteToken(token);
     await ctx.db.patch("carpetDeliveryStops", stop._id, {
-      customerTokenHash: await hashQuoteToken(token),
+      customerTokenHash: tokenHash,
       customerTokenExpiresAt: expiresAt,
     });
+    const order = await ctx.db.get("carpetOrders", stop.orderId);
+    if (!order) fail("NOT_FOUND", "Carpet order not found");
+    await queueStopNotification(ctx, stop, order, token, tokenHash);
     return { token, expiresAt };
   },
 });

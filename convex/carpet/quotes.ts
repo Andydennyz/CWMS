@@ -3,6 +3,7 @@ import { mutation, query } from "../_generated/server";
 import { branchScope, requirePermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { fail, optionalText } from "../lib/errors";
+import { publicAppLink, queueCustomerNotification } from "../lib/notifications";
 import { hashQuoteToken, newQuoteToken } from "../shared/carpetQuote";
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
@@ -28,6 +29,20 @@ export const issueLink = mutation({
       quoteExpiresAt: expiresAt,
       quoteRespondedAt: undefined,
       quoteResponseNote: undefined,
+    });
+    const approvalLink = publicAppLink(`/carpet-quote/${token}`);
+    await queueCustomerNotification(ctx, {
+      branchId: order.branchId,
+      customerId: order.customerId,
+      eventKey: "carpet_quote",
+      sourceId: order._id,
+      idempotencyKey: `carpet_quote:${order._id}:${expiresAt}`,
+      variables: {
+        customerName: order.customerName,
+        orderNumber: order.number,
+        approvalUrl: approvalLink.href,
+      },
+      linkError: approvalLink.error,
     });
     await logAudit(ctx, staff, {
       action: "carpetQuote.linkIssued",
