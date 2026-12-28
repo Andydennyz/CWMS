@@ -26,7 +26,11 @@ export const commissionRateMode = v.union(
   v.literal("per_vehicle"),
 );
 
-export const serviceKind = v.union(v.literal("service"), v.literal("package"), v.literal("addon"));
+export const serviceKind = v.union(
+  v.literal("service"),
+  v.literal("package"),
+  v.literal("addon"),
+);
 export const pricingType = v.union(v.literal("fixed"), v.literal("by_size"));
 export const serviceCommission = v.union(
   v.literal("none"),
@@ -152,6 +156,9 @@ export const carWashTables = {
   })
     .index("by_number", ["number"])
     .index("by_status_and_branchId", ["status", "branchId"])
+    .index("by_branchId_and_arrivedAt", ["branchId", "arrivedAt"])
+    // Keep creation-time ordering for existing branch job lists.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_branchId", ["branchId"])
     // Kept alongside the next index because it orders a customer's jobs by date.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes

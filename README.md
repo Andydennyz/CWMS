@@ -138,6 +138,17 @@ dates; open receivables and payables are shown separately. Bank statements are
 reconciled manually by matching ledger entries against the entered opening and
 closing balances. A non-zero variance requires an explanation before completion.
 
+## Reports
+
+Reports are branch-scoped and support date ranges up to one year. They include
+daily car-wash throughput, waiting-time and delayed-job indicators, repeat
+customer activity, staff wash and carpet-stage productivity, and stock movement
+summaries. Revenue, refunds, expenses and net profit are shown only to staff who
+also have `finance.view`; other report viewers do not receive financial totals.
+Use the CSV or Excel XML export for spreadsheet analysis, or print/save the
+report as PDF. Existing system roles can receive `reports.view` by running
+`migrations:addReportsPermissions` once from the Convex dashboard.
+
 ## Run with Docker
 
 The production image runs the TanStack Start server on Node.js and uses Nginx

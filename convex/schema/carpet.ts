@@ -77,6 +77,9 @@ export const carpetTables = {
     createdByName: v.string(),
   })
     .index("by_number", ["number"])
+    .index("by_branchId_and_createdAt", ["branchId", "createdAt"])
+    // Keep creation-time ordering for the carpet order list.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_branchId", ["branchId"])
     .index("by_customerId", ["customerId"])
     .index("by_quoteTokenHash", ["quoteTokenHash"]),
@@ -158,7 +161,10 @@ export const carpetTables = {
     changedByName: v.string(),
   })
     .index("by_carpetId", ["carpetId"])
-    .index("by_branchId", ["branchId"]),
+    // Keep branch-only reads ordered by creation time for existing callers.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_branchId", ["branchId"])
+    .index("by_branchId_and_changedAt", ["branchId", "changedAt"]),
 
   carpetInspections: defineTable({
     carpetId: v.id("carpets"),

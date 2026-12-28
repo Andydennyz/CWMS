@@ -5,6 +5,7 @@ const CAR_WASH_PREFIXES = ["washes.", "payments.", "commissions."];
 const BILLING_PREFIXES = ["pos.", "billing."];
 const INVENTORY_PREFIXES = ["inventory."];
 const FINANCE_PREFIXES = ["finance."];
+const REPORTS_PREFIXES = ["reports."];
 
 /**
  * Roles seeded before car wash operations existed get its default permissions.
@@ -121,6 +122,34 @@ export const addFinancePermissions = internalMutation({
       const added = defaults.permissions.filter(
         (permission) =>
           FINANCE_PREFIXES.some((prefix) => permission.startsWith(prefix)) &&
+          !role.permissions.includes(permission),
+      );
+      if (added.length === 0) continue;
+      await ctx.db.patch("roles", role._id, {
+        permissions: [...role.permissions.filter(isPermission), ...added],
+      });
+      updated += 1;
+    }
+    return updated;
+  },
+});
+
+/**
+ * Adds Reports access to existing system roles without removing custom grants.
+ */
+export const addReportsPermissions = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    let updated = 0;
+    for (const defaults of DEFAULT_ROLES) {
+      const role = await ctx.db
+        .query("roles")
+        .withIndex("by_key", (q) => q.eq("key", defaults.key))
+        .first();
+      if (!role || !role.system || role.fullAccess) continue;
+      const added = defaults.permissions.filter(
+        (permission) =>
+          REPORTS_PREFIXES.some((prefix) => permission.startsWith(prefix)) &&
           !role.permissions.includes(permission),
       );
       if (added.length === 0) continue;

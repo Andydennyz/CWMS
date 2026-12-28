@@ -38,6 +38,7 @@ import type * as migrations from "../migrations.js";
 import type * as mpesa from "../mpesa.js";
 import type * as payments from "../payments.js";
 import type * as paystack from "../paystack.js";
+import type * as reports from "../reports.js";
 import type * as schema_audit from "../schema/audit.js";
 import type * as schema_billing from "../schema/billing.js";
 import type * as schema_carWash from "../schema/carWash.js";
@@ -106,6 +107,7 @@ declare const fullApi: ApiFromModules<{
   mpesa: typeof mpesa;
   payments: typeof payments;
   paystack: typeof paystack;
+  reports: typeof reports;
   "schema/audit": typeof schema_audit;
   "schema/billing": typeof schema_billing;
   "schema/carWash": typeof schema_carWash;

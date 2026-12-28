@@ -47,7 +47,12 @@ export const NAV_ITEMS: NavItem[] = [
     icon: ReceiptText,
     anyOf: ["pos.view", "pos.checkout"],
   },
-  { label: "Inventory", to: "/inventory", icon: Package, planned: true },
+  {
+    label: "Inventory",
+    to: "/inventory",
+    icon: Package,
+    anyOf: ["inventory.view"],
+  },
   {
     label: "Logistics",
     to: "/logistics",
@@ -61,7 +66,12 @@ export const NAV_ITEMS: NavItem[] = [
     anyOf: ["staff.view", "roles.manage"],
   },
   { label: "Finance", to: "/finance", icon: Wallet, anyOf: ["finance.view"] },
-  { label: "Reports", to: "/reports", icon: ChartColumn, planned: true },
+  {
+    label: "Reports",
+    to: "/reports",
+    icon: ChartColumn,
+    anyOf: ["reports.view"],
+  },
   { label: "Notifications", to: "/notifications", icon: Bell, planned: true },
   {
     label: "Settings",

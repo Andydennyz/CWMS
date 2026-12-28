@@ -60,7 +60,14 @@ export const customerTables = {
     .index("by_status_and_sortName", ["status", "sortName"])
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_category_and_status", ["category", "status"])
-    .index("by_category_and_status_and_sortName", ["category", "status", "sortName"])
+    .index("by_category_and_status_and_sortName", [
+      "category",
+      "status",
+      "sortName",
+    ])
+    .index("by_branchId_and_registeredAt", ["branchId", "registeredAt"])
+    // Keep creation-time ordering for branch-scoped customer lists.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_branchId", ["branchId"])
     .searchIndex("search_name", { searchField: "fullName" }),
 };

@@ -199,6 +199,11 @@ export const PERMISSIONS = [
     group: "Finance",
     label: "Match bank statements and reconcile cashier shifts",
   },
+  {
+    key: "reports.view",
+    group: "Reports",
+    label: "View operational, customer, staff and stock reports",
+  },
   { key: "branches.all", group: "Branches", label: "Work across all branches" },
   { key: "branches.manage", group: "Branches", label: "Add and edit branches" },
   {
@@ -312,6 +317,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "finance.approve",
       "finance.transact",
       "finance.reconcile",
+      "reports.view",
     ],
   },
   {
@@ -337,6 +343,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "finance.approve",
       "finance.transact",
       "finance.reconcile",
+      "reports.view",
     ],
   },
   {
@@ -422,6 +429,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "finance.transact",
       "finance.reconcile",
       "billing.shifts.approve",
+      "reports.view",
     ],
   },
   {
