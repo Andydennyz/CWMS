@@ -17,6 +17,7 @@ import {
 import { nextNumber, recordDay } from "../lib/counters";
 import { assertBranch, registerCustomer } from "../lib/customers";
 import { fail, optionalText, requireText } from "../lib/errors";
+import { consumeWashJobStart } from "../lib/inventory";
 import { commissionFor, stageIndex, stageLabel, type Stage } from "../shared/carWash";
 import { businessDay } from "../shared/time";
 import { cleanVehicle, vehicleFields } from "./vehicles";
@@ -266,6 +267,7 @@ export const setStage = mutation({
     if (!job.passedAt) await assertReadyForStage(ctx, job, stages, target.key);
 
     const startsWork = !job.startedAt && to >= stageIndex(stages, "washing");
+    if (startsWork) await consumeWashJobStart(ctx, staff, job);
     await saveJob(ctx, job, {
       stage: target.key,
       startedAt: startsWork ? new Date().toISOString() : job.startedAt,
@@ -316,7 +318,7 @@ export const updateServices = mutation({
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "washes.operate");
     const job = await requireOpenJob(ctx, staff, args.jobId);
-    if (job.passedAt) fail("BAD_REQUEST", "Services cannot change after inspection");
+    if (job.startedAt) fail("BAD_REQUEST", "Services cannot change after washing has started");
     const items = await buildItems(ctx, args.serviceIds, job.size, job.items);
     const subtotalCents = subtotalOf(items);
     // An unchanged discount does not need the discount permission again.

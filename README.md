@@ -81,6 +81,44 @@ callback is checked against the matching pending request and a Daraja STK
 status query before a payment is posted. Production transactions should first
 be verified using Safaricom sandbox credentials.
 
+Paystack hosted checkout can be enabled alongside the other billing payment
+methods. Cashiers can add Paystack as a checkout tender or start it from an
+invoice; a customer email and an open cashier shift are required. The invoice is
+updated only after the backend verifies the transaction reference, amount and
+currency with Paystack.
+
+Configure `PAYSTACK_SECRET_KEY` using a Paystack test key first, and set
+`PAYSTACK_RETURN_URL` to the HTTPS application URL ending in
+`/paystack-return`. Configure `PAYSTACK_WEBHOOK_SECRET` with the webhook signing
+secret from Paystack, then set the Paystack webhook URL to
+`https://<your-deployment>.convex.site/paystack/webhook` and subscribe to
+`charge.success`. The webhook is signature-checked and triggers server-side
+transaction verification; the browser callback alone cannot mark an invoice as
+paid. These values belong in Convex environment configuration, never in
+`VITE_*` variables or billing settings. Enable Paystack under **Billing
+settings** after configuring it. Paystack uses the business currency (KES is
+supported); unavailable currencies are rejected before checkout.
+
+## Inventory
+
+Inventory is branch-scoped and includes products with SKU/barcodes, reorder
+thresholds, auditable stock adjustments, supplier records, purchase orders with
+partial receiving, low-stock alerts and a recent stock-movement ledger. Link an
+inventory item to a POS product to deduct its stock when a non-draft invoice is
+created or a draft is issued. Unlinked POS products remain untracked. Refunds
+do not automatically return stock; record a stock adjustment after confirming
+that returned goods are saleable.
+
+Consumption rules can deduct supplies when a wash job first enters Washing or
+when a carpet reaches the configured processing stage. A shortage blocks the
+POS invoice or workflow transition; receive or adjust stock before retrying.
+Use `inventory.view`, `inventory.manage`, `inventory.receive` and
+`inventory.adjust` to grant the appropriate access. The Inventory Manager role
+has all four permissions by default. On deployments with existing system
+roles, run `migrations:addInventoryPermissions` once from the Convex dashboard;
+the migration adds default Inventory permissions without removing custom role
+grants.
+
 ## Run with Docker
 
 The production image runs the TanStack Start server on Node.js and uses Nginx

@@ -14,6 +14,9 @@ const app = defineApp({
     MPESA_PASSKEY: v.optional(v.string()),
     MPESA_CALLBACK_URL: v.optional(v.string()),
     MPESA_CALLBACK_SECRET: v.optional(v.string()),
+    PAYSTACK_SECRET_KEY: v.optional(v.string()),
+    PAYSTACK_WEBHOOK_SECRET: v.optional(v.string()),
+    PAYSTACK_RETURN_URL: v.optional(v.string()),
   },
 });
 

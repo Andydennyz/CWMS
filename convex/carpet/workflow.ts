@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { branchScope, requirePermission } from "../lib/access";
 import { fail, optionalText, requireText } from "../lib/errors";
+import { consumeCarpetStage } from "../lib/inventory";
 import { carpetQualityChecklist } from "../schema/carpetWorkflow";
 import {
   CARPET_QUALITY_CHECKS,
@@ -163,6 +164,7 @@ export const move = mutation({
     }
     const note = optionalText(args.note, "Stage note", 500);
     const changedAt = new Date().toISOString();
+    await consumeCarpetStage(ctx, staff, carpet, next.key);
     await ctx.db.patch("carpets", carpet._id, {
       stageKey: next.key,
       stageName: next.name,

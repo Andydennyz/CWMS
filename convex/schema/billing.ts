@@ -1,6 +1,13 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-import { paymentMethod } from "./payments";
+
+export const billingPaymentMethod = v.union(
+  v.literal("cash"),
+  v.literal("mpesa"),
+  v.literal("bank"),
+  v.literal("card"),
+  v.literal("paystack"),
+);
 
 export const billingDivision = v.union(
   v.literal("car_wash"),
@@ -15,7 +22,7 @@ export const billingTables = {
     invoicePrefix: v.string(),
     receiptFooter: v.string(),
     logoUrl: v.optional(v.string()),
-    enabledPaymentMethods: v.array(paymentMethod),
+    enabledPaymentMethods: v.array(billingPaymentMethod),
   }),
 
   billingCatalog: defineTable({
@@ -93,7 +100,7 @@ export const billingTables = {
     branchId: v.id("branches"),
     shiftId: v.id("cashierShifts"),
     amountCents: v.number(),
-    method: paymentMethod,
+    method: billingPaymentMethod,
     reference: v.optional(v.string()),
     referenceKey: v.optional(v.string()),
     receivedByEmployeeId: v.id("employees"),
@@ -183,6 +190,35 @@ export const billingTables = {
   })
     .index("by_checkoutRequestId", ["checkoutRequestId"])
     // Keep creation-time ordering for latestStkRequest; the compound index groups by status first.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_invoiceId", ["invoiceId"])
+    .index("by_invoiceId_and_status", ["invoiceId", "status"])
+    .index("by_shiftId_and_status", ["shiftId", "status"]),
+
+  paystackRequests: defineTable({
+    invoiceId: v.id("billingInvoices"),
+    branchId: v.id("branches"),
+    shiftId: v.id("cashierShifts"),
+    amountCents: v.number(),
+    currency: v.string(),
+    email: v.string(),
+    reference: v.string(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("succeeded"),
+      v.literal("failed"),
+      v.literal("review"),
+    ),
+    authorizationUrl: v.optional(v.string()),
+    resultDescription: v.optional(v.string()),
+    transactionId: v.optional(v.string()),
+    channel: v.optional(v.string()),
+    createdByEmployeeId: v.id("employees"),
+    createdAt: v.string(),
+    completedAt: v.optional(v.string()),
+  })
+    .index("by_reference", ["reference"])
+    // Keep creation-time ordering for latestPaystackRequest.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_invoiceId", ["invoiceId"])
     .index("by_invoiceId_and_status", ["invoiceId", "status"])

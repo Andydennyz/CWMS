@@ -25,7 +25,11 @@ type AuditEntry = {
     | "billingInvoice"
     | "billingPayment"
     | "cashierShift"
-    | "billingCatalog";
+    | "billingCatalog"
+    | "inventoryProduct"
+    | "inventorySupplier"
+    | "inventoryPurchaseOrder"
+    | "inventoryConsumptionRule";
   entityId: string;
   summary: string;
   changes?: Change[];

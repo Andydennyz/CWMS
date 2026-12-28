@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Card, CardContent } from "@/components/ui/card.tsx";
 import { api } from "@/convex/_generated/api.js";
 import type { Id } from "@/convex/_generated/dataModel";
-import { PAYMENT_METHODS } from "@/convex/shared/carWash.ts";
+import { BILLING_PAYMENT_METHODS } from "@/convex/shared/billing.ts";
 import { useAuthedQuery } from "@/hooks/use-authed-query.ts";
 import { useMoney } from "@/hooks/use-money.ts";
 
@@ -180,8 +180,8 @@ function InvoiceReceipt() {
               <p className="font-semibold">Payments</p>
               {invoice.payments.map((payment) => (
                 <p key={payment._id}>
-                  {PAYMENT_METHODS[payment.method]} {payment.reference ?? ""} ·{" "}
-                  {money(payment.amountCents)}
+                  {BILLING_PAYMENT_METHODS[payment.method]}{" "}
+                  {payment.reference ?? ""} · {money(payment.amountCents)}
                 </p>
               ))}
             </div>

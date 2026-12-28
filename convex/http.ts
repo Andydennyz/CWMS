@@ -3,6 +3,7 @@ import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { darajaCallback } from "./mpesa";
+import { paystackWebhook } from "./paystack";
 
 const http = httpRouter();
 
@@ -10,6 +11,12 @@ http.route({
   path: "/mpesa/stk-callback",
   method: "POST",
   handler: darajaCallback,
+});
+
+http.route({
+  path: "/paystack/webhook",
+  method: "POST",
+  handler: paystackWebhook,
 });
 
 http.route({

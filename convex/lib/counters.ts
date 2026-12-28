@@ -28,7 +28,7 @@ export async function bumpCounter(
 /** Human readable record numbers such as CUS-00001. */
 export async function nextNumber(
   ctx: MutationCtx,
-  prefix: "CAR" | "CPO" | "CUS" | "EMP" | "WSH" | "RCT",
+  prefix: "CAR" | "CPO" | "CUS" | "EMP" | "PO" | "WSH" | "RCT",
 ): Promise<string> {
   const value = await bumpCounter(ctx, `sequence:${prefix}`, 1);
   return `${prefix}-${String(value).padStart(5, "0")}`;

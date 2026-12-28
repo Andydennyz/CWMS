@@ -39,6 +39,9 @@ type Env = {
   readonly MPESA_ENVIRONMENT: "sandbox" | "production" | undefined;
   readonly MPESA_PASSKEY: string | undefined;
   readonly MPESA_SHORTCODE: string | undefined;
+  readonly PAYSTACK_RETURN_URL: string | undefined;
+  readonly PAYSTACK_SECRET_KEY: string | undefined;
+  readonly PAYSTACK_WEBHOOK_SECRET: string | undefined;
 };
 
 /**

@@ -154,6 +154,26 @@ export const PERMISSIONS = [
     group: "POS & billing",
     label: "Configure tax, receipts and invoice numbering",
   },
+  {
+    key: "inventory.view",
+    group: "Inventory",
+    label: "View inventory and stock movements",
+  },
+  {
+    key: "inventory.manage",
+    group: "Inventory",
+    label: "Manage products, suppliers and consumption rules",
+  },
+  {
+    key: "inventory.receive",
+    group: "Inventory",
+    label: "Receive purchase orders into stock",
+  },
+  {
+    key: "inventory.adjust",
+    group: "Inventory",
+    label: "Make audited stock adjustments",
+  },
   { key: "branches.all", group: "Branches", label: "Work across all branches" },
   { key: "branches.manage", group: "Branches", label: "Add and edit branches" },
   {
@@ -258,6 +278,10 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       "billing.shifts",
       "billing.shifts.approve",
       "billing.configure",
+      "inventory.view",
+      "inventory.manage",
+      "inventory.receive",
+      "inventory.adjust",
     ],
   },
   {
@@ -356,7 +380,12 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     key: "inventory_manager",
     name: "Inventory Manager",
     fullAccess: false,
-    permissions: [],
+    permissions: [
+      "inventory.view",
+      "inventory.manage",
+      "inventory.receive",
+      "inventory.adjust",
+    ],
   },
   {
     key: "customer_support",

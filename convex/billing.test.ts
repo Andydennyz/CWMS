@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import type { BillingPaymentMethod } from "./shared/billing";
 import { setUpBusiness } from "./test.helpers";
 
 async function setUpBilling() {
@@ -20,7 +21,7 @@ async function setUpBilling() {
     taxRateBps: 1600,
     invoicePrefix: "INV",
     receiptFooter: "Thank you",
-    enabledPaymentMethods: ["cash", "mpesa", "bank", "card"],
+    enabledPaymentMethods: ["cash", "mpesa", "bank", "card", "paystack"],
   });
   const shiftId = await cashier.mutation(api.billing.openShift, {
     branchId: mainBranch,
@@ -40,9 +41,10 @@ function invoiceArgs(
     }>;
     payments?: Array<{
       amountCents: number;
-      method: "cash" | "mpesa" | "bank" | "card";
+      method: BillingPaymentMethod;
       reference?: string;
     }>;
+    gatewayPayment?: { amountCents: number; email: string };
     saveAsDraft?: boolean;
     creditReason?: string;
     discountReason?: string;
@@ -131,6 +133,93 @@ describe("POS and billing", () => {
         method: "cash",
       }),
     ).rejects.toThrow("more than the invoice balance");
+  });
+
+  it("only posts Paystack payments after verified settlement", async () => {
+    const { owner, cashier, mainBranch, itemId } = await setUpBilling();
+    const invoiceId = await cashier.mutation(
+      api.billing.createInvoice,
+      invoiceArgs(mainBranch, itemId, {
+        gatewayPayment: {
+          amountCents: 1160,
+          email: "customer@example.com",
+        },
+      }),
+    );
+    const invoiceBefore = await cashier.query(api.billing.getInvoice, {
+      invoiceId,
+    });
+    expect(invoiceBefore).toMatchObject({
+      paidCents: 0,
+      balanceCents: 1160,
+      status: "issued",
+    });
+    const request = await cashier.query(api.billing.latestPaystackRequest, {
+      invoiceId,
+    });
+    expect(request).toMatchObject({
+      amountCents: 1160,
+      currency: "KES",
+      email: "customer@example.com",
+      status: "pending",
+    });
+    if (!request) throw new Error("Expected Paystack request");
+
+    await expect(
+      cashier.mutation(api.billing.recordInvoicePayment, {
+        invoiceId,
+        amountCents: 1160,
+        method: "paystack",
+        reference: request.reference,
+      }),
+    ).rejects.toThrow("pending Paystack payment");
+
+    await owner.mutation(internal.billing.completePaystackPayment, {
+      reference: request.reference,
+      returnedReference: request.reference,
+      status: "success",
+      amountCents: 1160,
+      currency: "KES",
+      transactionId: "123456789012345678",
+      channel: "card",
+    });
+    await owner.mutation(internal.billing.completePaystackPayment, {
+      reference: request.reference,
+      returnedReference: request.reference,
+      status: "success",
+      amountCents: 1160,
+      currency: "KES",
+    });
+
+    const settled = await owner.query(api.billing.getInvoice, { invoiceId });
+    expect(settled).toMatchObject({
+      paidCents: 1160,
+      balanceCents: 0,
+      status: "paid",
+      payments: [{ method: "paystack", reference: request.reference }],
+    });
+    expect(await cashier.query(api.billing.myShift, {})).toMatchObject({
+      nonCashReceivedCents: 1160,
+    });
+  });
+
+  it("does not allow a cashier to manually claim a Paystack payment", async () => {
+    const { owner, cashier, mainBranch, itemId } = await setUpBilling();
+    const invoiceId = await owner.mutation(
+      api.billing.createInvoice,
+      invoiceArgs(mainBranch, itemId, {
+        creditReason: "Awaiting online payment",
+      }),
+    );
+
+    await expect(
+      cashier.mutation(api.billing.recordInvoicePayment, {
+        invoiceId,
+        amountCents: 1160,
+        method: "paystack",
+        reference: "PAYSTACK-FAKE-REFERENCE",
+      }),
+    ).rejects.toThrow("hosted checkout");
   });
 
   it("keeps drafts unpaid until an authorised user issues them", async () => {

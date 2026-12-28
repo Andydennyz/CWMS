@@ -16,6 +16,7 @@ import { Route as AppFinanceRouteImport } from './routes/_app/finance'
 import { Route as AppInventoryRouteImport } from './routes/_app/inventory'
 import { Route as AppLogisticsRouteImport } from './routes/_app/logistics'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
+import { Route as AppPaystackReturnRouteImport } from './routes/_app/paystack-return'
 import { Route as AppPosRouteImport } from './routes/_app/pos'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as ApiCarpetDeliveryProofsRouteImport } from './routes/api/carpet-delivery-proofs'
@@ -67,6 +68,11 @@ const AppLogisticsRoute = AppLogisticsRouteImport.update({
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPaystackReturnRoute = AppPaystackReturnRouteImport.update({
+  id: '/paystack-return',
+  path: '/paystack-return',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPosRoute = AppPosRouteImport.update({
@@ -167,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/inventory': typeof AppInventoryRoute
   '/logistics': typeof AppLogisticsRoute
   '/notifications': typeof AppNotificationsRoute
+  '/paystack-return': typeof AppPaystackReturnRoute
   '/pos': typeof AppPosRoute
   '/reports': typeof AppReportsRoute
   '/api/carpet-delivery-proofs': typeof ApiCarpetDeliveryProofsRoute
@@ -193,6 +200,7 @@ export interface FileRoutesByTo {
   '/inventory': typeof AppInventoryRoute
   '/logistics': typeof AppLogisticsRoute
   '/notifications': typeof AppNotificationsRoute
+  '/paystack-return': typeof AppPaystackReturnRoute
   '/pos': typeof AppPosRoute
   '/reports': typeof AppReportsRoute
   '/api/carpet-delivery-proofs': typeof ApiCarpetDeliveryProofsRoute
@@ -221,6 +229,7 @@ export interface FileRoutesById {
   '/_app/inventory': typeof AppInventoryRoute
   '/_app/logistics': typeof AppLogisticsRoute
   '/_app/notifications': typeof AppNotificationsRoute
+  '/_app/paystack-return': typeof AppPaystackReturnRoute
   '/_app/pos': typeof AppPosRoute
   '/_app/reports': typeof AppReportsRoute
   '/api/carpet-delivery-proofs': typeof ApiCarpetDeliveryProofsRoute
@@ -249,6 +258,7 @@ export interface FileRouteTypes {
     | '/inventory'
     | '/logistics'
     | '/notifications'
+    | '/paystack-return'
     | '/pos'
     | '/reports'
     | '/api/carpet-delivery-proofs'
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
     | '/inventory'
     | '/logistics'
     | '/notifications'
+    | '/paystack-return'
     | '/pos'
     | '/reports'
     | '/api/carpet-delivery-proofs'
@@ -302,6 +313,7 @@ export interface FileRouteTypes {
     | '/_app/inventory'
     | '/_app/logistics'
     | '/_app/notifications'
+    | '/_app/paystack-return'
     | '/_app/pos'
     | '/_app/reports'
     | '/api/carpet-delivery-proofs'
@@ -383,6 +395,13 @@ declare module '@tanstack/react-router' {
       path: '/notifications'
       fullPath: '/notifications'
       preLoaderRoute: typeof AppNotificationsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/paystack-return': {
+      id: '/_app/paystack-return'
+      path: '/paystack-return'
+      fullPath: '/paystack-return'
+      preLoaderRoute: typeof AppPaystackReturnRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/pos': {
@@ -520,6 +539,7 @@ interface AppRouteChildren {
   AppInventoryRoute: typeof AppInventoryRoute
   AppLogisticsRoute: typeof AppLogisticsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
+  AppPaystackReturnRoute: typeof AppPaystackReturnRoute
   AppPosRoute: typeof AppPosRoute
   AppReportsRoute: typeof AppReportsRoute
   AppCarWashJobIdRoute: typeof AppCarWashJobIdRoute
@@ -539,6 +559,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInventoryRoute: AppInventoryRoute,
   AppLogisticsRoute: AppLogisticsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
+  AppPaystackReturnRoute: AppPaystackReturnRoute,
   AppPosRoute: AppPosRoute,
   AppReportsRoute: AppReportsRoute,
   AppCarWashJobIdRoute: AppCarWashJobIdRoute,

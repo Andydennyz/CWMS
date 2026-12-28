@@ -3,6 +3,7 @@ import { DEFAULT_ROLES, isPermission } from "./shared/permissions";
 
 const CAR_WASH_PREFIXES = ["washes.", "payments.", "commissions."];
 const BILLING_PREFIXES = ["pos.", "billing."];
+const INVENTORY_PREFIXES = ["inventory."];
 
 /**
  * Roles seeded before car wash operations existed get its default permissions.
@@ -50,6 +51,35 @@ export const addBillingPermissions = internalMutation({
       const added = defaults.permissions.filter(
         (permission) =>
           BILLING_PREFIXES.some((prefix) => permission.startsWith(prefix)) &&
+          !role.permissions.includes(permission),
+      );
+      if (added.length === 0) continue;
+      await ctx.db.patch("roles", role._id, {
+        permissions: [...role.permissions.filter(isPermission), ...added],
+      });
+      updated += 1;
+    }
+    return updated;
+  },
+});
+
+/**
+ * Existing system roles receive Inventory permissions without losing custom
+ * grants. Run this once on deployments that predate Inventory.
+ */
+export const addInventoryPermissions = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    let updated = 0;
+    for (const defaults of DEFAULT_ROLES) {
+      const role = await ctx.db
+        .query("roles")
+        .withIndex("by_key", (q) => q.eq("key", defaults.key))
+        .first();
+      if (!role || !role.system || role.fullAccess) continue;
+      const added = defaults.permissions.filter(
+        (permission) =>
+          INVENTORY_PREFIXES.some((prefix) => permission.startsWith(prefix)) &&
           !role.permissions.includes(permission),
       );
       if (added.length === 0) continue;

@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalMutation,
@@ -18,10 +19,10 @@ import {
 import { logAudit } from "./lib/audit";
 import { bumpCounter } from "./lib/counters";
 import { fail, optionalText, requireText } from "./lib/errors";
-import { billingDivision } from "./schema/billing";
-import { paymentMethod } from "./schema/payments";
+import { consumeInvoiceProducts } from "./lib/inventory";
+import { billingDivision, billingPaymentMethod } from "./schema/billing";
 
-const defaultMethods = ["cash", "mpesa", "bank", "card"] as const;
+const defaultMethods = ["cash", "mpesa", "bank", "card", "paystack"] as const;
 const DEFAULT_SETTINGS = {
   taxName: "Tax",
   taxRateBps: 0,
@@ -116,6 +117,77 @@ async function nextBillingNumber(
   return `${prefix}-${String(number).padStart(6, "0")}`;
 }
 
+function requireEmail(value: string) {
+  const email = requireText(value, "Customer email", 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fail("BAD_REQUEST", "Enter a valid customer email address");
+  }
+  return email;
+}
+
+async function createPaystackRequest(
+  ctx: MutationCtx,
+  staff: Staff,
+  invoice: Doc<"billingInvoices">,
+  shift: Doc<"cashierShifts">,
+  amountCents: number,
+  email: string,
+) {
+  const currency =
+    (await ctx.db.query("businessSettings").first())?.currency?.toUpperCase() ??
+    "KES";
+  if (!["KES", "NGN", "GHS", "ZAR", "USD", "XOF"].includes(currency)) {
+    fail(
+      "BAD_REQUEST",
+      `Paystack does not support the configured ${currency} currency`,
+    );
+  }
+  const reference = `CWMS-${crypto.randomUUID()}`;
+  const requestId = await ctx.db.insert("paystackRequests", {
+    invoiceId: invoice._id,
+    branchId: invoice.branchId,
+    shiftId: shift._id,
+    amountCents,
+    currency,
+    email: requireEmail(email),
+    reference,
+    status: "pending",
+    createdByEmployeeId: staff.employee._id,
+    createdAt: new Date().toISOString(),
+  });
+  await ctx.scheduler.runAfter(0, internal.paystack.initializeCheckout, {
+    requestId,
+  });
+  return requestId;
+}
+
+async function pendingInvoiceGateway(
+  ctx: QueryCtx | MutationCtx,
+  invoiceId: Id<"billingInvoices">,
+) {
+  const pendingStk = await ctx.db
+    .query("mpesaStkRequests")
+    .withIndex("by_invoiceId_and_status", (q) =>
+      q.eq("invoiceId", invoiceId).eq("status", "pending"),
+    )
+    .first();
+  if (pendingStk) return "M-Pesa";
+  const pendingPaystack = await ctx.db
+    .query("paystackRequests")
+    .withIndex("by_invoiceId_and_status", (q) =>
+      q.eq("invoiceId", invoiceId).eq("status", "pending"),
+    )
+    .first();
+  if (pendingPaystack) return "Paystack";
+  const reviewPaystack = await ctx.db
+    .query("paystackRequests")
+    .withIndex("by_invoiceId_and_status", (q) =>
+      q.eq("invoiceId", invoiceId).eq("status", "review"),
+    )
+    .first();
+  return reviewPaystack ? "Paystack reconciliation" : null;
+}
+
 async function recordPayment(
   ctx: MutationCtx,
   staff: Staff,
@@ -123,10 +195,16 @@ async function recordPayment(
   shiftId: Id<"cashierShifts">,
   payment: {
     amountCents: number;
-    method: Infer<typeof paymentMethod>;
+    method: Infer<typeof billingPaymentMethod>;
     reference?: string;
   },
 ) {
+  if (payment.method === "paystack") {
+    fail(
+      "BAD_REQUEST",
+      "Paystack payments must be completed through hosted checkout",
+    );
+  }
   if (!Number.isSafeInteger(payment.amountCents) || payment.amountCents <= 0) {
     fail("BAD_REQUEST", "Payment amount must be above zero");
   }
@@ -225,7 +303,7 @@ export const saveSettings = mutation({
     invoicePrefix: v.string(),
     receiptFooter: v.string(),
     logoUrl: v.optional(v.string()),
-    enabledPaymentMethods: v.array(paymentMethod),
+    enabledPaymentMethods: v.array(billingPaymentMethod),
   },
   handler: async (ctx, args) => {
     const staff = await requirePermission(ctx, "billing.configure");
@@ -462,10 +540,22 @@ export const closeShift = mutation({
         q.eq("shiftId", shift._id).eq("status", "pending"),
       )
       .first();
-    if (pendingStk) {
+    const pendingPaystack = await ctx.db
+      .query("paystackRequests")
+      .withIndex("by_shiftId_and_status", (q) =>
+        q.eq("shiftId", shift._id).eq("status", "pending"),
+      )
+      .first();
+    const reviewPaystack = await ctx.db
+      .query("paystackRequests")
+      .withIndex("by_shiftId_and_status", (q) =>
+        q.eq("shiftId", shift._id).eq("status", "review"),
+      )
+      .first();
+    if (pendingStk || pendingPaystack || reviewPaystack) {
       fail(
         "BAD_REQUEST",
-        "Wait for the pending M-Pesa STK request before closing the shift",
+        "Wait for pending online payments before closing the shift",
       );
     }
     if (
@@ -604,8 +694,14 @@ export const createInvoice = mutation({
     payments: v.array(
       v.object({
         amountCents: v.number(),
-        method: paymentMethod,
+        method: billingPaymentMethod,
         reference: v.optional(v.string()),
+      }),
+    ),
+    gatewayPayment: v.optional(
+      v.object({
+        amountCents: v.number(),
+        email: v.string(),
       }),
     ),
     dueDate: v.optional(v.string()),
@@ -623,11 +719,20 @@ export const createInvoice = mutation({
     if (args.payments.length > 10) {
       fail("BAD_REQUEST", "An invoice can have at most ten tender entries");
     }
-    if (args.saveAsDraft && args.payments.length > 0) {
+    if (args.payments.some((payment) => payment.method === "paystack")) {
+      fail(
+        "BAD_REQUEST",
+        "Choose Paystack checkout instead of entering it as a manual payment",
+      );
+    }
+    if (
+      args.saveAsDraft &&
+      (args.payments.length > 0 || args.gatewayPayment !== undefined)
+    ) {
       fail("BAD_REQUEST", "Draft invoices cannot include payments");
     }
     const shift =
-      args.payments.length > 0
+      args.payments.length > 0 || args.gatewayPayment
         ? await requireOpenShift(ctx, staff, args.branchId)
         : null;
     const settings = await settingsFor(ctx);
@@ -744,11 +849,29 @@ export const createInvoice = mutation({
     );
     if (paidCents > totalCents)
       fail("BAD_REQUEST", "Payments exceed the invoice total");
+    const gatewayAmountCents = args.gatewayPayment?.amountCents ?? 0;
+    if (args.gatewayPayment) {
+      if (
+        !Number.isSafeInteger(gatewayAmountCents) ||
+        gatewayAmountCents <= 0 ||
+        gatewayAmountCents > totalCents - paidCents
+      ) {
+        fail(
+          "BAD_REQUEST",
+          "Paystack amount must fit within the invoice total",
+        );
+      }
+      if (!settings.enabledPaymentMethods.includes("paystack")) {
+        fail("BAD_REQUEST", "Paystack is disabled in billing settings");
+      }
+      requireEmail(args.gatewayPayment.email);
+    }
+    const outstandingCents = totalCents - paidCents - gatewayAmountCents;
     const creditReason = optionalText(args.creditReason, "Credit reason", 300);
     if (args.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(args.dueDate)) {
       fail("BAD_REQUEST", "Due date must use YYYY-MM-DD format");
     }
-    if (!args.saveAsDraft && paidCents < totalCents && !creditReason) {
+    if (!args.saveAsDraft && outstandingCents > 0 && !creditReason) {
       fail(
         "FORBIDDEN",
         "Explain the remaining balance to authorise invoice credit",
@@ -756,7 +879,7 @@ export const createInvoice = mutation({
     }
     if (
       !args.saveAsDraft &&
-      paidCents < totalCents &&
+      outstandingCents > 0 &&
       !staff.permissions.includes("billing.credit")
     ) {
       fail("FORBIDDEN", "Your role cannot authorise an unpaid invoice balance");
@@ -796,6 +919,9 @@ export const createInvoice = mutation({
     const invoice = await ctx.db.get("billingInvoices", invoiceId);
     if (!invoice)
       throw new Error("Created billing invoice could not be reloaded");
+    if (!args.saveAsDraft) {
+      await consumeInvoiceProducts(ctx, staff, args.branchId, invoiceId, lines);
+    }
     let currentInvoice = invoice;
     for (const payment of args.payments) {
       if (!shift) throw new Error("Checkout payment had no cashier shift");
@@ -804,6 +930,17 @@ export const createInvoice = mutation({
       if (!updatedInvoice)
         throw new Error("Billing invoice disappeared during checkout");
       currentInvoice = updatedInvoice;
+    }
+    if (args.gatewayPayment) {
+      if (!shift) throw new Error("Paystack checkout had no cashier shift");
+      await createPaystackRequest(
+        ctx,
+        staff,
+        currentInvoice,
+        shift,
+        gatewayAmountCents,
+        args.gatewayPayment.email,
+      );
     }
     await logAudit(ctx, staff, {
       action: "billing.invoiceCreated",
@@ -840,6 +977,13 @@ export const issueDraft = mutation({
     if (balanceOf(invoice) > 0 && !creditReason) {
       fail("BAD_REQUEST", "Add a reason for the remaining invoice balance");
     }
+    await consumeInvoiceProducts(
+      ctx,
+      staff,
+      invoice.branchId,
+      invoice._id,
+      invoice.items,
+    );
     await ctx.db.patch("billingInvoices", invoice._id, {
       status:
         invoice.paidCents >= invoice.totalCents - invoice.creditedCents
@@ -938,11 +1082,113 @@ export const latestStkRequest = query({
   },
 });
 
+export const latestPaystackRequest = query({
+  args: { invoiceId: v.id("billingInvoices") },
+  handler: async (ctx, args) => {
+    const staff = await requirePosStaff(ctx);
+    const invoice = await invoiceForStaff(ctx, staff, args.invoiceId);
+    return await ctx.db
+      .query("paystackRequests")
+      .withIndex("by_invoiceId", (q) => q.eq("invoiceId", invoice._id))
+      .order("desc")
+      .first();
+  },
+});
+
+export const startPaystackCheckout = mutation({
+  args: {
+    invoiceId: v.id("billingInvoices"),
+    amountCents: v.number(),
+    email: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const staff = await requirePermission(ctx, "pos.checkout");
+    const invoice = await invoiceForStaff(ctx, staff, args.invoiceId);
+    if (invoice.status === "draft" || invoice.status === "cancelled") {
+      fail(
+        "BAD_REQUEST",
+        "Issue an active invoice before paying with Paystack",
+      );
+    }
+    if (
+      !Number.isSafeInteger(args.amountCents) ||
+      args.amountCents <= 0 ||
+      args.amountCents > balanceOf(invoice)
+    ) {
+      fail(
+        "BAD_REQUEST",
+        "Paystack amount must fit within the invoice balance",
+      );
+    }
+    const settings = await settingsFor(ctx);
+    if (!settings.enabledPaymentMethods.includes("paystack")) {
+      fail("BAD_REQUEST", "Paystack is disabled in billing settings");
+    }
+    const pendingGateway = await pendingInvoiceGateway(ctx, invoice._id);
+    if (pendingGateway) {
+      fail("CONFLICT", `Wait for the pending ${pendingGateway} payment first`);
+    }
+    const shift = await requireOpenShift(ctx, staff, invoice.branchId);
+    await createPaystackRequest(
+      ctx,
+      staff,
+      invoice,
+      shift,
+      args.amountCents,
+      args.email,
+    );
+    return null;
+  },
+});
+
+export const paystackInitializationDetails = internalQuery({
+  args: { requestId: v.id("paystackRequests") },
+  handler: async (ctx, args) => {
+    const request = await ctx.db.get("paystackRequests", args.requestId);
+    if (!request) return null;
+    const invoice = await ctx.db.get("billingInvoices", request.invoiceId);
+    if (!invoice) return null;
+    return {
+      ...request,
+      invoiceNumber: invoice.number,
+    };
+  },
+});
+
+export const paystackVerificationDetails = internalQuery({
+  args: { reference: v.string() },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("paystackRequests")
+      .withIndex("by_reference", (q) => q.eq("reference", args.reference))
+      .unique();
+  },
+});
+
+export const paystackReturnRequest = query({
+  args: { reference: v.string() },
+  handler: async (ctx, args) => {
+    if (args.reference.length > 100) return null;
+    const staff = await requirePosStaff(ctx);
+    const request = await ctx.db
+      .query("paystackRequests")
+      .withIndex("by_reference", (q) => q.eq("reference", args.reference))
+      .unique();
+    if (!request) return null;
+    branchScope(staff, request.branchId);
+    return {
+      invoiceId: request.invoiceId,
+      status: request.status,
+      resultDescription: request.resultDescription,
+    };
+  },
+});
+
 export const recordInvoicePayment = mutation({
   args: {
     invoiceId: v.id("billingInvoices"),
     amountCents: v.number(),
-    method: paymentMethod,
+    method: billingPaymentMethod,
     reference: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -953,16 +1199,11 @@ export const recordInvoicePayment = mutation({
     }
     if (invoice.status === "cancelled")
       fail("BAD_REQUEST", "Cancelled invoices cannot be paid");
-    const pendingStk = await ctx.db
-      .query("mpesaStkRequests")
-      .withIndex("by_invoiceId_and_status", (q) =>
-        q.eq("invoiceId", invoice._id).eq("status", "pending"),
-      )
-      .first();
-    if (pendingStk) {
+    const pendingGateway = await pendingInvoiceGateway(ctx, invoice._id);
+    if (pendingGateway) {
       fail(
         "CONFLICT",
-        "Wait for the pending M-Pesa payment before recording another tender",
+        `Wait for the pending ${pendingGateway} payment before recording another tender`,
       );
     }
     const shift = await requireOpenShift(ctx, staff, invoice.branchId);
@@ -989,6 +1230,10 @@ export const refundPayment = mutation({
     const payment = await ctx.db.get("billingPayments", args.paymentId);
     if (!payment) fail("NOT_FOUND", "Payment not found");
     const invoice = await invoiceForStaff(ctx, staff, payment.invoiceId);
+    const pendingGateway = await pendingInvoiceGateway(ctx, invoice._id);
+    if (pendingGateway) {
+      fail("CONFLICT", `Wait for the pending ${pendingGateway} payment first`);
+    }
     const shift = await requireOpenShift(ctx, staff, invoice.branchId);
     const reason = requireText(args.reason, "Refund reason", 300);
     const availableCents = payment.amountCents - payment.refundedCents;
@@ -1056,16 +1301,11 @@ export const issueCreditNote = mutation({
     if (invoice.status === "draft") {
       fail("BAD_REQUEST", "Issue this draft before creating a credit note");
     }
-    const pendingStk = await ctx.db
-      .query("mpesaStkRequests")
-      .withIndex("by_invoiceId_and_status", (q) =>
-        q.eq("invoiceId", invoice._id).eq("status", "pending"),
-      )
-      .first();
-    if (pendingStk) {
+    const pendingGateway = await pendingInvoiceGateway(ctx, invoice._id);
+    if (pendingGateway) {
       fail(
         "CONFLICT",
-        "Wait for the pending M-Pesa payment before issuing a credit note",
+        `Wait for the pending ${pendingGateway} payment before issuing a credit note`,
       );
     }
     if (invoice.status === "cancelled")
@@ -1131,16 +1371,11 @@ export const cancelInvoice = mutation({
     const invoice = await invoiceForStaff(ctx, staff, args.invoiceId);
     if (invoice.status === "cancelled")
       fail("CONFLICT", "Invoice is already cancelled");
-    const pendingStk = await ctx.db
-      .query("mpesaStkRequests")
-      .withIndex("by_invoiceId_and_status", (q) =>
-        q.eq("invoiceId", invoice._id).eq("status", "pending"),
-      )
-      .first();
-    if (pendingStk) {
+    const pendingGateway = await pendingInvoiceGateway(ctx, invoice._id);
+    if (pendingGateway) {
       fail(
         "CONFLICT",
-        "Wait for the pending M-Pesa payment before cancelling the invoice",
+        `Wait for the pending ${pendingGateway} payment before cancelling the invoice`,
       );
     }
     if (
@@ -1353,5 +1588,159 @@ export const updateStkInitiationFailure = internalMutation({
       completedAt: new Date().toISOString(),
     });
     return null;
+  },
+});
+
+export const setPaystackAuthorizationUrl = internalMutation({
+  args: {
+    requestId: v.id("paystackRequests"),
+    authorizationUrl: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const request = await ctx.db.get("paystackRequests", args.requestId);
+    if (!request || request.status !== "pending") return null;
+    await ctx.db.patch("paystackRequests", request._id, {
+      authorizationUrl: args.authorizationUrl,
+    });
+    return null;
+  },
+});
+
+export const failPaystackInitialization = internalMutation({
+  args: { requestId: v.id("paystackRequests"), message: v.string() },
+  handler: async (ctx, args) => {
+    const request = await ctx.db.get("paystackRequests", args.requestId);
+    if (!request || request.status !== "pending") return null;
+    await ctx.db.patch("paystackRequests", request._id, {
+      status: "failed",
+      resultDescription: args.message.slice(0, 300),
+      completedAt: new Date().toISOString(),
+    });
+    return null;
+  },
+});
+
+export const completePaystackPayment = internalMutation({
+  args: {
+    reference: v.string(),
+    returnedReference: v.optional(v.string()),
+    status: v.union(v.literal("success"), v.literal("failed")),
+    amountCents: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    transactionId: v.optional(v.string()),
+    channel: v.optional(v.string()),
+    message: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const request = await ctx.db
+      .query("paystackRequests")
+      .withIndex("by_reference", (q) => q.eq("reference", args.reference))
+      .unique();
+    if (!request) return { status: "missing" as const };
+    if (request.status !== "pending") {
+      return { status: request.status, invoiceId: request.invoiceId };
+    }
+
+    const completedAt = new Date().toISOString();
+    if (args.status === "failed") {
+      await ctx.db.patch("paystackRequests", request._id, {
+        status: "failed",
+        resultDescription:
+          args.message?.slice(0, 300) ?? "Paystack did not confirm payment",
+        completedAt,
+      });
+      return { status: "failed" as const, invoiceId: request.invoiceId };
+    }
+
+    if (
+      args.returnedReference !== request.reference ||
+      args.amountCents !== request.amountCents ||
+      args.currency?.toUpperCase() !== request.currency
+    ) {
+      await ctx.db.patch("paystackRequests", request._id, {
+        status: "review",
+        resultDescription:
+          "Paystack reported a successful transaction with a mismatched amount or currency. Reconcile this payment before closing the shift.",
+        transactionId: args.transactionId,
+        channel: args.channel,
+        completedAt,
+      });
+      return { status: "review" as const, invoiceId: request.invoiceId };
+    }
+
+    const invoice = await ctx.db.get("billingInvoices", request.invoiceId);
+    const shift = await ctx.db.get("cashierShifts", request.shiftId);
+    if (
+      !invoice ||
+      invoice.status === "draft" ||
+      invoice.status === "cancelled" ||
+      request.amountCents > balanceOf(invoice) ||
+      !shift ||
+      shift.status !== "open"
+    ) {
+      await ctx.db.patch("paystackRequests", request._id, {
+        status: "review",
+        resultDescription:
+          "Paystack confirmed payment, but the invoice or cashier shift needs manual reconciliation.",
+        transactionId: args.transactionId,
+        channel: args.channel,
+        completedAt,
+      });
+      return { status: "review" as const, invoiceId: request.invoiceId };
+    }
+
+    const referenceKey = `paystack:${request.reference}`;
+    const duplicate = await ctx.db
+      .query("billingPayments")
+      .withIndex("by_referenceKey", (q) => q.eq("referenceKey", referenceKey))
+      .first();
+    if (duplicate) {
+      await ctx.db.patch("paystackRequests", request._id, {
+        status: "review",
+        resultDescription:
+          "This Paystack reference is already recorded on another payment.",
+        transactionId: args.transactionId,
+        channel: args.channel,
+        completedAt,
+      });
+      return { status: "review" as const, invoiceId: request.invoiceId };
+    }
+
+    const employee = await ctx.db.get("employees", request.createdByEmployeeId);
+    await ctx.db.insert("billingPayments", {
+      invoiceId: invoice._id,
+      branchId: invoice.branchId,
+      shiftId: shift._id,
+      amountCents: request.amountCents,
+      method: "paystack",
+      reference: request.reference,
+      referenceKey,
+      receivedByEmployeeId: request.createdByEmployeeId,
+      receivedByName: employee?.fullName ?? shift.cashierName,
+      receivedAt: completedAt,
+      status: "posted",
+      refundedCents: 0,
+    });
+    const paidCents = invoice.paidCents + request.amountCents;
+    await ctx.db.patch("billingInvoices", invoice._id, {
+      paidCents,
+      status: paymentStatus(
+        invoice.totalCents,
+        invoice.creditedCents,
+        paidCents,
+        invoice.refundedCents,
+      ),
+    });
+    await ctx.db.patch("cashierShifts", shift._id, {
+      nonCashReceivedCents: shift.nonCashReceivedCents + request.amountCents,
+    });
+    await ctx.db.patch("paystackRequests", request._id, {
+      status: "succeeded",
+      resultDescription: "Payment verified through Paystack",
+      transactionId: args.transactionId,
+      channel: args.channel,
+      completedAt,
+    });
+    return { status: "succeeded" as const, invoiceId: invoice._id };
   },
 });

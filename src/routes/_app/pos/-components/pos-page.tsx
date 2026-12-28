@@ -24,9 +24,9 @@ import { api } from "@/convex/_generated/api.js";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
-  PAYMENT_METHODS,
-  type PaymentMethod,
-} from "@/convex/shared/carWash.ts";
+  BILLING_PAYMENT_METHODS,
+  type BillingPaymentMethod,
+} from "@/convex/shared/billing.ts";
 import { parseMoney } from "@/convex/shared/money.ts";
 import { useAuthedQuery } from "@/hooks/use-authed-query.ts";
 import { useMoney } from "@/hooks/use-money.ts";
@@ -38,9 +38,15 @@ type BillingSettings = NonNullable<
   FunctionReturnType<typeof api.billing.settings>
 >;
 type LineDraft = { item: CatalogItem; quantity: number; discount: string };
-type TenderDraft = { method: PaymentMethod; amount: string; reference: string };
+type TenderDraft = {
+  method: BillingPaymentMethod;
+  amount: string;
+  reference: string;
+  email: string;
+};
 
-const METHODS = Object.keys(PAYMENT_METHODS) as PaymentMethod[];
+const METHODS = Object.keys(BILLING_PAYMENT_METHODS) as BillingPaymentMethod[];
+const MANUAL_METHODS = METHODS.filter((method) => method !== "paystack");
 const DIVISIONS = {
   car_wash: "Car wash",
   carpet_cleaning: "Carpet cleaning",
@@ -282,6 +288,20 @@ function CheckoutPanel({
   const submit = async (event?: React.FormEvent, saveAsDraft = false) => {
     event?.preventDefault();
     if (cart.length === 0) return void toast.error("Add at least one item");
+    const paystackTenders = tenders.filter(
+      (tender) => tender.method === "paystack",
+    );
+    if (paystackTenders.length > 1) {
+      return void toast.error("Add at most one Paystack checkout per invoice");
+    }
+    if (paystackTenders.some((tender) => !tender.email.trim())) {
+      return void toast.error("Enter the customer email for Paystack");
+    }
+    if (saveAsDraft && paystackTenders.length > 0) {
+      return void toast.error(
+        "Remove the Paystack tender before saving a draft",
+      );
+    }
     if (pricedLines.some((line) => parseMoney(line.discount) === null)) {
       return void toast.error("Enter a valid discount amount for each item");
     }
@@ -303,13 +323,24 @@ function CheckoutPanel({
     ) {
       return void toast.error("Every payment amount must be above zero");
     }
+    let gatewayPayment: { amountCents: number; email: string } | undefined;
+    if (paystackTenders.length > 0) {
+      const amountCents = parseMoney(paystackTenders[0].amount);
+      if (amountCents === null) {
+        return void toast.error("Enter a valid Paystack payment amount");
+      }
+      gatewayPayment = {
+        amountCents,
+        email: paystackTenders[0].email,
+      };
+    }
     const payments: Array<{
       amountCents: number;
-      method: PaymentMethod;
+      method: BillingPaymentMethod;
       reference: string | undefined;
     }> = [];
     if (!saveAsDraft) {
-      for (const tender of tenders) {
+      for (const tender of tenders.filter((row) => row.method !== "paystack")) {
         const amountCents = parseMoney(tender.amount);
         if (amountCents === null)
           return void toast.error("Enter a valid payment amount");
@@ -336,6 +367,7 @@ function CheckoutPanel({
           discountCents: line.discountCents,
         })),
         payments,
+        gatewayPayment,
         dueDate: dueDate || undefined,
         creditReason: !saveAsDraft && creditReason ? creditReason : undefined,
         discountReason: discountReason || undefined,
@@ -560,6 +592,7 @@ function CheckoutPanel({
                         method: settings.enabledPaymentMethods[0] ?? "cash",
                         amount: "",
                         reference: "",
+                        email: "",
                       },
                     ])
                   }
@@ -582,7 +615,8 @@ function CheckoutPanel({
                           i === index
                             ? {
                                 ...row,
-                                method: event.target.value as PaymentMethod,
+                                method: event.target
+                                  .value as BillingPaymentMethod,
                               }
                             : row,
                         ),
@@ -593,7 +627,7 @@ function CheckoutPanel({
                       settings.enabledPaymentMethods.includes(method),
                     ).map((method) => (
                       <option key={method} value={method}>
-                        {PAYMENT_METHODS[method]}
+                        {BILLING_PAYMENT_METHODS[method]}
                       </option>
                     ))}
                   </select>
@@ -613,18 +647,31 @@ function CheckoutPanel({
                     }
                   />
                   <Input
-                    aria-label="Payment reference"
-                    placeholder={
-                      tender.method === "mpesa"
-                        ? "M-Pesa code"
-                        : "Reference (if needed)"
+                    aria-label={
+                      tender.method === "paystack"
+                        ? "Paystack customer email"
+                        : "Payment reference"
                     }
-                    value={tender.reference}
+                    type={tender.method === "paystack" ? "email" : "text"}
+                    placeholder={
+                      tender.method === "paystack"
+                        ? "Customer email"
+                        : tender.method === "mpesa"
+                          ? "M-Pesa code"
+                          : "Reference (if needed)"
+                    }
+                    value={
+                      tender.method === "paystack"
+                        ? tender.email
+                        : tender.reference
+                    }
                     onChange={(event) =>
                       setTenders((current) =>
                         current.map((row, i) =>
                           i === index
-                            ? { ...row, reference: event.target.value }
+                            ? tender.method === "paystack"
+                              ? { ...row, email: event.target.value }
+                              : { ...row, reference: event.target.value }
                             : row,
                         ),
                       )
@@ -805,6 +852,9 @@ function InvoiceDetail({
 }) {
   const invoice = useAuthedQuery(api.billing.getInvoice, { invoiceId });
   const latestStk = useAuthedQuery(api.billing.latestStkRequest, { invoiceId });
+  const latestPaystack = useAuthedQuery(api.billing.latestPaystackRequest, {
+    invoiceId,
+  });
   const { can } = useWorkspace();
   const money = useMoney();
   const printHref = `/invoice/${invoiceId}`;
@@ -847,14 +897,27 @@ function InvoiceDetail({
         <InvoiceLines invoice={invoice} />
         {can("pos.checkout") &&
         invoice.balanceCents > 0 &&
+        invoice.status !== "draft" &&
         invoice.status !== "cancelled" &&
-        settings.enabledPaymentMethods.includes("mpesa") ? (
+        settings.enabledPaymentMethods.some(
+          (method) => method !== "paystack",
+        ) ? (
           <PaymentEntry invoice={invoice} settings={settings} />
         ) : null}
         {can("pos.checkout") &&
         invoice.balanceCents > 0 &&
-        invoice.status !== "cancelled" ? (
+        invoice.status !== "draft" &&
+        invoice.status !== "cancelled" &&
+        settings.enabledPaymentMethods.includes("mpesa") ? (
           <StkEntry invoice={invoice} request={latestStk} />
+        ) : null}
+        {can("pos.checkout") &&
+        invoice.balanceCents > 0 &&
+        invoice.status !== "cancelled" &&
+        (settings.enabledPaymentMethods.includes("paystack") ||
+          latestPaystack?.status === "pending" ||
+          latestPaystack?.status === "review") ? (
+          <PaystackEntry invoice={invoice} request={latestPaystack} />
         ) : null}
         {latestStk ? (
           <p className="rounded-md bg-muted p-3 text-sm">
@@ -886,8 +949,8 @@ function InvoiceDetail({
         <div className="mt-4 flex flex-wrap gap-2 text-xs text-muted-foreground">
           {invoice.payments.map((payment) => (
             <span key={payment._id} className="rounded border px-2 py-1">
-              {PAYMENT_METHODS[payment.method]} {payment.reference ?? ""}:{" "}
-              {money(payment.amountCents)}
+              {BILLING_PAYMENT_METHODS[payment.method]}{" "}
+              {payment.reference ?? ""}: {money(payment.amountCents)}
               {payment.refundedCents
                 ? ` · refunded ${money(payment.refundedCents)}`
                 : ""}
@@ -1039,13 +1102,16 @@ function PaymentEntry({
   const record = useMutation(api.billing.recordInvoicePayment);
   const { can } = useWorkspace();
   const money = useMoney();
-  const [method, setMethod] = useState<PaymentMethod>(
-    settings.enabledPaymentMethods[0] ?? "cash",
+  const availableMethods = MANUAL_METHODS.filter((method) =>
+    settings.enabledPaymentMethods.includes(method),
+  );
+  const [method, setMethod] = useState<BillingPaymentMethod>(
+    availableMethods[0] ?? "cash",
   );
   const [amount, setAmount] = useState(String(invoice.balanceCents / 100));
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!can("pos.checkout")) return null;
+  if (!can("pos.checkout") || availableMethods.length === 0) return null;
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const amountCents = parseMoney(amount);
@@ -1077,13 +1143,13 @@ function PaymentEntry({
         aria-label="Payment method"
         className="h-9 min-w-0 rounded-md border bg-background px-2 text-sm"
         value={method}
-        onChange={(event) => setMethod(event.target.value as PaymentMethod)}
+        onChange={(event) =>
+          setMethod(event.target.value as BillingPaymentMethod)
+        }
       >
-        {METHODS.filter((item) =>
-          settings.enabledPaymentMethods.includes(item),
-        ).map((item) => (
+        {availableMethods.map((item) => (
           <option key={item} value={item}>
-            {PAYMENT_METHODS[item]}
+            {BILLING_PAYMENT_METHODS[item]}
           </option>
         ))}
       </select>
@@ -1177,6 +1243,97 @@ function StkEntry({
   );
 }
 
+function PaystackEntry({
+  invoice,
+  request,
+}: {
+  invoice: InvoiceDetailData;
+  request:
+    FunctionReturnType<typeof api.billing.latestPaystackRequest> | undefined;
+}) {
+  const start = useMutation(api.billing.startPaystackCheckout);
+  const money = useMoney();
+  const [email, setEmail] = useState("");
+  const [amount, setAmount] = useState(String(invoice.balanceCents / 100));
+  const [busy, setBusy] = useState(false);
+  if (request?.status === "pending") {
+    return (
+      <div className="mb-4 space-y-2 rounded-lg border border-primary/30 p-3 text-sm">
+        <p>
+          Paystack checkout is pending. Confirm its result before closing the
+          shift.
+        </p>
+        {request.authorizationUrl ? (
+          <a
+            className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-primary-foreground"
+            href={request.authorizationUrl}
+          >
+            Continue to Paystack
+          </a>
+        ) : (
+          <p className="text-muted-foreground">Preparing secure checkout…</p>
+        )}
+      </div>
+    );
+  }
+  if (request?.status === "review") {
+    return (
+      <p className="mb-4 rounded-md border border-destructive/40 p-3 text-sm">
+        {request.resultDescription ??
+          "This Paystack payment needs administrator reconciliation. Do not retry it."}
+      </p>
+    );
+  }
+  return (
+    <form
+      className="mb-4 grid gap-2 rounded-lg border border-primary/30 p-3 sm:grid-cols-[1fr_1fr_auto]"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const amountCents = parseMoney(amount);
+        if (amountCents === null || amountCents <= 0) {
+          return void toast.error("Enter a valid Paystack amount");
+        }
+        if (!email.trim()) return void toast.error("Enter the customer email");
+        setBusy(true);
+        try {
+          await start({ invoiceId: invoice._id, amountCents, email });
+          toast.success("Paystack checkout is being prepared");
+        } catch (error) {
+          toast.error(errorMessage(error, "Could not start Paystack checkout"));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Input
+        aria-label="Paystack customer email"
+        type="email"
+        placeholder="Customer email"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+        required
+      />
+      <Input
+        aria-label="Paystack amount"
+        inputMode="decimal"
+        value={amount}
+        onChange={(event) => setAmount(event.target.value)}
+      />
+      <Button disabled={busy || invoice.balanceCents <= 0}>
+        {busy ? "Preparing…" : "Pay with Paystack"}
+      </Button>
+      <p className="text-xs text-muted-foreground sm:col-span-3">
+        Secure hosted checkout · balance {money(invoice.balanceCents)}
+        {request?.status === "failed" && request.resultDescription
+          ? ` · Previous attempt: ${request.resultDescription}`
+          : request?.status === "succeeded"
+            ? " · Previous Paystack payment verified"
+            : ""}
+      </p>
+    </form>
+  );
+}
+
 function Adjustments({ invoice }: { invoice: InvoiceDetailData }) {
   const refund = useMutation(api.billing.refundPayment);
   const creditNote = useMutation(api.billing.issueCreditNote);
@@ -1253,7 +1410,7 @@ function Adjustments({ invoice }: { invoice: InvoiceDetailData }) {
           <option value="">Select original payment</option>
           {availablePayments.map((payment) => (
             <option key={payment._id} value={payment._id}>
-              {PAYMENT_METHODS[payment.method]} · remaining{" "}
+              {BILLING_PAYMENT_METHODS[payment.method]} · remaining{" "}
               {money(payment.amountCents - payment.refundedCents)}
             </option>
           ))}
@@ -1783,7 +1940,7 @@ function SettingsPanel({ settings }: { settings: BillingSettings }) {
   const [invoicePrefix, setInvoicePrefix] = useState(settings.invoicePrefix);
   const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter);
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl ?? "");
-  const [methods, setMethods] = useState<PaymentMethod[]>(
+  const [methods, setMethods] = useState<BillingPaymentMethod[]>(
     settings.enabledPaymentMethods,
   );
   const [busy, setBusy] = useState(false);
@@ -1891,7 +2048,7 @@ function SettingsPanel({ settings }: { settings: BillingSettings }) {
                       )
                     }
                   />
-                  {PAYMENT_METHODS[method]}
+                  {BILLING_PAYMENT_METHODS[method]}
                 </label>
               ))}
             </div>
@@ -1902,6 +2059,13 @@ function SettingsPanel({ settings }: { settings: BillingSettings }) {
             MPESA_CALLBACK_URL and MPESA_CALLBACK_SECRET as Convex environment
             variables. Credentials are not stored in the browser or billing
             settings.
+          </div>
+          <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
+            Paystack uses hosted checkout. Configure PAYSTACK_SECRET_KEY,
+            PAYSTACK_RETURN_URL and PAYSTACK_WEBHOOK_SECRET in Convex, then set
+            the webhook URL to
+            https://&lt;your-deployment&gt;.convex.site/paystack/webhook in
+            Paystack. Keep gateway credentials out of browser variables.
           </div>
           <Button disabled={busy}>
             {busy ? "Saving…" : "Save billing settings"}
