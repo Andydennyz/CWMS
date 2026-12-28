@@ -40,6 +40,7 @@ import type * as mpesa from "../mpesa.js";
 import type * as notifications from "../notifications.js";
 import type * as payments from "../payments.js";
 import type * as paystack from "../paystack.js";
+import type * as platformAdmin from "../platformAdmin.js";
 import type * as reports from "../reports.js";
 import type * as schema_audit from "../schema/audit.js";
 import type * as schema_billing from "../schema/billing.js";
@@ -113,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   payments: typeof payments;
   paystack: typeof paystack;
+  platformAdmin: typeof platformAdmin;
   reports: typeof reports;
   "schema/audit": typeof schema_audit;
   "schema/billing": typeof schema_billing;
