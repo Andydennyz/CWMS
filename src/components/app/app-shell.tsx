@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import AppSidebar from "./app-sidebar.tsx";
 import AppTopbar from "./app-topbar.tsx";
+import SubscriptionRenewal from "./subscription-renewal.tsx";
 import {
   WorkspaceContext,
   type ActiveSession,
@@ -20,13 +21,21 @@ export default function AppShell({
 }) {
   const [open, setOpen] = useState(true);
   const [selected, setSelected] = useState<string>();
+  const [now, setNow] = useState<number>();
   const canAll = session.permissions.includes("branches.all");
+  const subscriptionExpiry =
+    session.subscription?.paidUntilAt ?? session.subscription?.trialEndsAt;
+  const daysUntilExpiry =
+    subscriptionExpiry === undefined || now === undefined
+      ? undefined
+      : Math.ceil((subscriptionExpiry - now) / (24 * 60 * 60 * 1000));
 
   // Browser preferences are read after hydration so server and client HTML match.
   /* eslint-disable react-hooks/set-state-in-effect -- see the note above */
   useEffect(() => {
     if (document.cookie.includes("sidebar_state=false")) setOpen(false);
     setSelected(localStorage.getItem(BRANCH_KEY) ?? undefined);
+    setNow(Date.now());
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -50,6 +59,24 @@ export default function AppShell({
         <AppSidebar />
         <SidebarInset className="min-w-0">
           <AppTopbar />
+          {daysUntilExpiry !== undefined &&
+          daysUntilExpiry >= 0 &&
+          daysUntilExpiry <= 5 ? (
+            <div className="mx-4 mt-4 md:mx-8 xl:mx-10">
+              {session.subscription?.canRenew ? (
+                <SubscriptionRenewal compact />
+              ) : (
+                <p className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm">
+                  {session.subscription?.paidUntilAt
+                    ? "Workspace subscription"
+                    : "Workspace trial"}{" "}
+                  ends in {daysUntilExpiry} day
+                  {daysUntilExpiry === 1 ? "" : "s"}. Ask your Super
+                  Administrator to renew it.
+                </p>
+              )}
+            </div>
+          ) : null}
           <div className="app-content-enter mx-auto w-full max-w-[1600px] p-4 md:p-8 xl:px-10">
             {children}
           </div>

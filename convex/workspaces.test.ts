@@ -16,16 +16,30 @@ describe("workspace foundation", () => {
       const branch = await ctx.db.get("branches", session.branches[0]._id);
       const employee = await ctx.db.get("employees", session.employee._id);
       const role = employee ? await ctx.db.get("roles", employee.roleId) : null;
-      return [
-        business?.workspaceId,
-        branch?.workspaceId,
-        employee?.workspaceId,
-        role?.workspaceId,
-      ];
+      const workspace = employee?.workspaceId
+        ? await ctx.db.get("workspaces", employee.workspaceId)
+        : null;
+      return {
+        workspaceIds: [
+          business?.workspaceId,
+          branch?.workspaceId,
+          employee?.workspaceId,
+          role?.workspaceId,
+        ],
+        workspace,
+      };
     });
 
-    expect(linkedWorkspaceIds[0]).toBeDefined();
-    expect(new Set(linkedWorkspaceIds).size).toBe(1);
+    expect(linkedWorkspaceIds.workspaceIds[0]).toBeDefined();
+    expect(new Set(linkedWorkspaceIds.workspaceIds).size).toBe(1);
+    const workspace = linkedWorkspaceIds.workspace;
+    expect(workspace?.subscriptionStatus).toBe("trial");
+    if (!workspace?.trialStartedAt || !workspace.trialEndsAt) {
+      throw new Error("new workspace has no trial dates");
+    }
+    expect(workspace.trialEndsAt).toBe(
+      workspace.trialStartedAt + 14 * 24 * 60 * 60 * 1000,
+    );
   });
 
   it("backfills legacy core records into one workspace and is repeatable", async () => {
@@ -135,6 +149,35 @@ describe("workspace foundation", () => {
     );
   });
 
+  it("backfills subscription trials from the existing workspace creation date", async () => {
+    const t = convexTest(schema, modules);
+    const createdAt = new Date(
+      Date.now() - 13 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const workspaceId = await t.run(async (ctx) =>
+      ctx.db.insert("workspaces", {
+        name: "Existing Workspace",
+        slug: "existing-workspace",
+        status: "active",
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    );
+
+    const result = await t.mutation(
+      internal.subscriptions.migrateWorkspaceTrials,
+      {},
+    );
+    const workspace = await t.run((ctx) =>
+      ctx.db.get("workspaces", workspaceId),
+    );
+    expect(result).toMatchObject({ updated: 1, complete: true });
+    expect(workspace?.trialStartedAt).toBe(Date.parse(createdAt));
+    expect(workspace?.trialEndsAt).toBe(
+      Date.parse(createdAt) + 14 * 24 * 60 * 60 * 1000,
+    );
+  });
+
   it("blocks staff access after their workspace is suspended", async () => {
     const { owner, t } = await setUpBusiness();
     const session = await owner.query(api.session.get, {});
@@ -152,6 +195,36 @@ describe("workspace foundation", () => {
     await expect(
       owner.query(api.customers.queries.search, { term: "any" }),
     ).rejects.toThrow("workspace is suspended");
+  });
+
+  it("expires trial access server-side and reports a renewal gate", async () => {
+    const { owner, t } = await setUpBusiness();
+    const session = await owner.query(api.session.get, {});
+    if (session.status !== "active" || !session.employee.workspaceId) {
+      throw new Error("setup did not create an active workspace");
+    }
+    const workspaceId = session.employee.workspaceId;
+    const expiredAt = Date.now() - 1;
+    await t.run(async (ctx) => {
+      await ctx.db.patch("workspaces", workspaceId, {
+        trialStartedAt: expiredAt - 14 * 24 * 60 * 60 * 1000,
+        trialEndsAt: expiredAt,
+        subscriptionStatus: "trial",
+      });
+    });
+
+    await t.mutation(internal.subscriptions.expireWorkspace, {
+      workspaceId,
+      expectedExpiryAt: expiredAt,
+    });
+    const expiredSession = await owner.query(api.session.get, {});
+    expect(expiredSession).toMatchObject({
+      status: "subscription_expired",
+      canRenew: true,
+    });
+    await expect(
+      owner.query(api.customers.queries.search, { term: "any" }),
+    ).rejects.toThrow("subscription has expired");
   });
 
   it("rejects foreign-workspace branch IDs even for all-branch staff", async () => {
@@ -206,11 +279,13 @@ describe("workspace foundation", () => {
     const employees = await owner.query(api.staff.employees.list, {
       paginationOpts: { numItems: 20, cursor: null },
     });
-    expect(employees.page.some((employee) => employee.branchId === foreign.branchId)).toBe(
+    expect(
+      employees.page.some((employee) => employee.branchId === foreign.branchId),
+    ).toBe(false);
+    const branches = await owner.query(api.admin.branches.list, {});
+    expect(branches.some((branch) => branch._id === foreign.branchId)).toBe(
       false,
     );
-    const branches = await owner.query(api.admin.branches.list, {});
-    expect(branches.some((branch) => branch._id === foreign.branchId)).toBe(false);
   });
 
   it("isolates customer search, detail, export and mutations by workspace", async () => {
@@ -224,19 +299,16 @@ describe("workspace foundation", () => {
       throw new Error("setup did not create an active workspace");
     }
 
-    const ownCustomerId = await owner.mutation(
-      api.customers.mutations.create,
-      {
-        customer: {
-          fullName: "Local Customer",
-          phone: "+254 711 111 111",
-          category: "individual",
-          preferredChannel: "sms",
-          status: "active",
-          branchId: session.employee.branchId,
-        },
+    const ownCustomerId = await owner.mutation(api.customers.mutations.create, {
+      customer: {
+        fullName: "Local Customer",
+        phone: "+254 711 111 111",
+        category: "individual",
+        preferredChannel: "sms",
+        status: "active",
+        branchId: session.employee.branchId,
       },
-    );
+    });
     const foreignCustomerId = await t.run(async (ctx) => {
       const workspaceId = await ctx.db.insert("workspaces", {
         name: "Customer Tenant",
@@ -348,9 +420,9 @@ describe("workspace foundation", () => {
           branchId: mainBranch,
         });
         expect(inventory.currency).toBe("KES");
-        expect(inventory.washServices.map((service) => service.name)).not.toContain(
-          "Other Tenant Wash",
-        );
+        expect(
+          inventory.washServices.map((service) => service.name),
+        ).not.toContain("Other Tenant Wash");
       });
     });
 
@@ -365,7 +437,9 @@ describe("workspace foundation", () => {
     const exported = await owner.mutation(api.customers.mutations.exportPage, {
       paginationOpts: { numItems: 20, cursor: null },
     });
-    expect(exported.page.map((customer) => customer._id)).toContain(ownCustomerId);
+    expect(exported.page.map((customer) => customer._id)).toContain(
+      ownCustomerId,
+    );
     expect(exported.page.map((customer) => customer._id)).not.toContain(
       foreignCustomerId,
     );

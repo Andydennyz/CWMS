@@ -70,6 +70,7 @@ import type * as shared_phone from "../shared/phone.js";
 import type * as shared_time from "../shared/time.js";
 import type * as staff_employees from "../staff/employees.js";
 import type * as staff_roles from "../staff/roles.js";
+import type * as subscriptions from "../subscriptions.js";
 import type * as users from "../users.js";
 import type * as washes_jobs from "../washes/jobs.js";
 import type * as washes_queries from "../washes/queries.js";
@@ -145,6 +146,7 @@ declare const fullApi: ApiFromModules<{
   "shared/time": typeof shared_time;
   "staff/employees": typeof staff_employees;
   "staff/roles": typeof staff_roles;
+  subscriptions: typeof subscriptions;
   users: typeof users;
   "washes/jobs": typeof washes_jobs;
   "washes/queries": typeof washes_queries;

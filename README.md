@@ -155,6 +155,14 @@ The system is designed around real-world operational workflows, from customer ch
 </tr>
 </table>
 
+### Workspace Subscription
+
+New workspaces include a 14-day trial. After the trial, a KSh 400 payment
+provides 30 days of access. Workspaces are suspended when a trial or paid period
+expires; a confirmed M-Pesa payment or platform-admin payment confirmation
+reactivates eligible workspaces. Platform admins can also grant a manual
+extension.
+
 ---
 
 ## 🔄 Operational Workflows

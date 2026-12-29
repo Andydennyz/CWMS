@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { modules } from "./test.setup";
 import { convexTest } from "convex-test";
@@ -14,7 +14,9 @@ describe("platform administrator access", () => {
       email: "ANDYWESONGA@GMAIL.COM",
       emailVerified: true,
     });
-    await expect(firstAdmin.query(api.platformAdmin.getSession, {})).resolves.toEqual({
+    await expect(
+      firstAdmin.query(api.platformAdmin.getSession, {}),
+    ).resolves.toEqual({
       email: "andywesonga@gmail.com",
     });
 
@@ -24,7 +26,9 @@ describe("platform administrator access", () => {
       email: "andywesonga43@gmail.com",
       emailVerified: true,
     });
-    await expect(secondAdmin.query(api.platformAdmin.getSession, {})).resolves.toEqual({
+    await expect(
+      secondAdmin.query(api.platformAdmin.getSession, {}),
+    ).resolves.toEqual({
       email: "andywesonga43@gmail.com",
     });
   });
@@ -44,12 +48,12 @@ describe("platform administrator access", () => {
       emailVerified: true,
     });
 
-    await expect(unverified.query(api.platformAdmin.getSession, {})).rejects.toThrow(
-      "not a platform administrator",
-    );
-    await expect(otherUser.query(api.platformAdmin.getSession, {})).rejects.toThrow(
-      "not a platform administrator",
-    );
+    await expect(
+      unverified.query(api.platformAdmin.getSession, {}),
+    ).rejects.toThrow("not a platform administrator");
+    await expect(
+      otherUser.query(api.platformAdmin.getSession, {}),
+    ).rejects.toThrow("not a platform administrator");
     await expect(t.query(api.platformAdmin.getSession, {})).rejects.toThrow(
       "Please sign in",
     );
@@ -79,6 +83,90 @@ describe("platform administrator access", () => {
     expect(audit.migrationRequired).toBe(true);
     expect(audit.legacyTables).toContain("businessSettings");
     expect(audit.issues).toEqual([]);
+  });
+
+  it("confirms subscription payments and extends expiry without overriding manual suspension", async () => {
+    const t = convexTest(schema, modules);
+    const admin = t.withIdentity({
+      tokenIdentifier: "test|platform-owner",
+      subject: "platform-owner",
+      email: "andywesonga@gmail.com",
+      emailVerified: true,
+    });
+    const workspaceId = await admin.mutation(
+      api.platformAdmin.createWorkspace,
+      {
+        name: "Renewal Test Wash",
+        ownerName: "Tenant Owner",
+        ownerEmail: "renewal@example.com",
+        branchName: "Main",
+        branchCode: "RN",
+        currency: "KES",
+      },
+    );
+    const expiredAt = Date.now() - 24 * 60 * 60 * 1000;
+    await t.run(async (ctx) => {
+      await ctx.db.patch("workspaces", workspaceId, {
+        status: "suspended",
+        trialStartedAt: expiredAt - 14 * 24 * 60 * 60 * 1000,
+        trialEndsAt: expiredAt,
+        subscriptionStatus: "expired",
+        suspensionReason: "trial_expired",
+      });
+    });
+
+    const confirmed = await admin.mutation(
+      api.platformAdmin.confirmWorkspacePayment,
+      {
+        workspaceId,
+        amountCents: 40_000,
+        reference: "manual-001",
+      },
+    );
+    expect(confirmed.paidUntilAt).toBeGreaterThan(Date.now());
+    await t.mutation(internal.subscriptions.expireWorkspace, {
+      workspaceId,
+      expectedExpiryAt: expiredAt,
+    });
+    const renewed = await admin.query(api.platformAdmin.getWorkspace, {
+      workspaceId,
+    });
+    expect(renewed?.status).toBe("active");
+    await expect(
+      admin.mutation(api.platformAdmin.confirmWorkspacePayment, {
+        workspaceId,
+        amountCents: 40_000,
+        reference: "manual-001",
+      }),
+    ).rejects.toThrow("already been recorded");
+    await admin.mutation(api.platformAdmin.setWorkspaceStatus, {
+      workspaceId,
+      status: "suspended",
+      reason: "Platform review",
+    });
+    const extended = await admin.mutation(
+      api.platformAdmin.extendWorkspaceSubscription,
+      { workspaceId, days: 7 },
+    );
+    const details = await admin.query(api.platformAdmin.getWorkspace, {
+      workspaceId,
+    });
+    expect(extended.paidUntilAt).toBeGreaterThan(confirmed.paidUntilAt);
+    expect(details).toMatchObject({
+      status: "suspended",
+      suspensionReason: "manual",
+    });
+
+    await admin.mutation(api.platformAdmin.setWorkspaceStatus, {
+      workspaceId,
+      status: "active",
+      reason: "Review complete",
+    });
+    const restored = await admin.query(api.platformAdmin.getWorkspace, {
+      workspaceId,
+    });
+    expect(restored?.status).toBe("active");
+    expect(restored?.suspensionReason).toBeUndefined();
   });
 
   it("creates and manages workspaces and tenant CRM for platform admins", async () => {
@@ -138,7 +226,9 @@ describe("platform administrator access", () => {
         paginationOpts: { numItems: 10, cursor: null },
       },
     );
-    expect(customers.page.map((customer) => customer._id)).toContain(customerId);
+    expect(customers.page.map((customer) => customer._id)).toContain(
+      customerId,
+    );
 
     await admin.mutation(api.platformAdmin.setWorkspaceStatus, {
       workspaceId,

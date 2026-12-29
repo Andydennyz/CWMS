@@ -16,7 +16,9 @@ export async function getUser(ctx: QueryCtx): Promise<Doc<"users"> | null> {
   if (!identity) return null;
   return await ctx.db
     .query("users")
-    .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+    .withIndex("by_token", (q) =>
+      q.eq("tokenIdentifier", identity.tokenIdentifier),
+    )
     .unique();
 }
 
@@ -38,7 +40,18 @@ export async function requireStaff(ctx: QueryCtx): Promise<Staff> {
   }
   if (employee.workspaceId) {
     const workspace = await ctx.db.get("workspaces", employee.workspaceId);
-    if (!workspace || workspace.status !== "active") {
+    if (!workspace) {
+      fail("FORBIDDEN", "This workspace is suspended or unavailable");
+    }
+    const subscriptionExpiry = workspace.paidUntilAt ?? workspace.trialEndsAt;
+    if (
+      workspace.suspensionReason !== "manual" &&
+      subscriptionExpiry !== undefined &&
+      subscriptionExpiry <= Date.now()
+    ) {
+      fail("FORBIDDEN", "This workspace subscription has expired");
+    }
+    if (workspace.status !== "active") {
       fail("FORBIDDEN", "This workspace is suspended or unavailable");
     }
   }

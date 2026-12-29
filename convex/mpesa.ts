@@ -3,6 +3,7 @@ import { action, env, httpAction, internalAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { fail } from "./lib/errors";
 import { normalizePhone } from "./shared/phone";
+import { SUBSCRIPTION_PRICE_CENTS } from "./subscriptions";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -248,6 +249,81 @@ export const createStkPush = action({
   },
 });
 
+export const createWorkspaceSubscriptionStkPush = action({
+  args: { phone: v.string() },
+  handler: async (ctx, args) => {
+    const config = requiredConfig();
+    const renewal = await ctx.runQuery(api.subscriptions.renewalContext, {});
+    if (renewal.pendingPayment) {
+      fail(
+        "CONFLICT",
+        "An M-Pesa renewal request is already awaiting a result",
+      );
+    }
+    const phone = normalizePhone(args.phone);
+    if (!/^254[17]\d{8}$/.test(phone)) {
+      fail(
+        "BAD_REQUEST",
+        "Enter a valid Kenyan mobile number, such as 0712345678",
+      );
+    }
+
+    const timestamp = timestampNairobi();
+    const callback = new URL(config.callbackUrl);
+    callback.searchParams.set("token", config.callbackSecret);
+    const response = await fetch(
+      `${config.baseUrl}/mpesa/stkpush/v1/processrequest`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${await accessToken(config)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          BusinessShortCode: config.shortcode,
+          Password: btoa(`${config.shortcode}${config.passkey}${timestamp}`),
+          Timestamp: timestamp,
+          TransactionType: "CustomerPayBillOnline",
+          Amount: SUBSCRIPTION_PRICE_CENTS / 100,
+          PartyA: phone,
+          PartyB: config.shortcode,
+          PhoneNumber: phone,
+          CallBackURL: callback.toString(),
+          AccountReference: `SUB-${renewal.workspaceId.slice(0, 8)}`,
+          TransactionDesc: "Workspace renewal",
+        }),
+      },
+    );
+    const body: unknown = await response.json();
+    if (
+      !response.ok ||
+      !isRecord(body) ||
+      body.ResponseCode !== "0" ||
+      typeof body.CheckoutRequestID !== "string"
+    ) {
+      const description =
+        isRecord(body) && typeof body.errorMessage === "string"
+          ? body.errorMessage
+          : "Safaricom did not accept the workspace renewal request";
+      throw new Error(description);
+    }
+
+    await ctx.runMutation(internal.subscriptions.recordMpesaRequest, {
+      workspaceId: renewal.workspaceId,
+      phone,
+      checkoutRequestId: body.CheckoutRequestID,
+      initiatedByEmail: renewal.email,
+    });
+    return {
+      checkoutRequestId: body.CheckoutRequestID,
+      message:
+        typeof body.CustomerMessage === "string"
+          ? body.CustomerMessage
+          : "M-Pesa prompt sent. Your workspace will reactivate after payment confirmation.",
+    };
+  },
+});
+
 export const verifyStkCallback = internalAction({
   args: {
     checkoutRequestId: v.string(),
@@ -259,15 +335,21 @@ export const verifyStkCallback = internalAction({
     const request = await ctx.runQuery(internal.billing.pendingStkRequest, {
       checkoutRequestId: args.checkoutRequestId,
     });
-    if (!request || request.status !== "pending") {
+    const subscriptionRequest = request
+      ? null
+      : await ctx.runQuery(internal.subscriptions.pendingStkRequest, {
+          checkoutRequestId: args.checkoutRequestId,
+        });
+    const pending = request ?? subscriptionRequest;
+    if (!pending || pending.status !== "pending") {
       return {
         accepted: false,
         description: "STK request not found or already handled",
       };
     }
     if (
-      request.amountCents !== args.amountCents ||
-      request.phone !== normalizePhone(args.phone) ||
+      pending.amountCents !== args.amountCents ||
+      pending.phone !== normalizePhone(args.phone) ||
       !/^[A-Z0-9]{10}$/.test(args.receipt)
     ) {
       return {
@@ -293,19 +375,36 @@ export const verifyStkCallback = internalAction({
         typeof status.ResultDesc === "string"
           ? status.ResultDesc
           : "Safaricom did not confirm the transaction";
-      await ctx.runMutation(internal.billing.completeStkRequest, {
-        checkoutRequestId: args.checkoutRequestId,
-        resultCode,
-        resultDescription: description,
-      });
+      if (request) {
+        await ctx.runMutation(internal.billing.completeStkRequest, {
+          checkoutRequestId: args.checkoutRequestId,
+          resultCode,
+          resultDescription: description,
+        });
+      } else {
+        await ctx.runMutation(internal.subscriptions.completeStkRequest, {
+          checkoutRequestId: args.checkoutRequestId,
+          resultCode,
+          resultDescription: description,
+        });
+      }
       return { accepted: false, description };
     }
-    await ctx.runMutation(internal.billing.completeStkRequest, {
-      checkoutRequestId: args.checkoutRequestId,
-      resultCode: 0,
-      resultDescription: "Payment verified through Daraja STK query",
-      receipt: args.receipt,
-    });
+    if (request) {
+      await ctx.runMutation(internal.billing.completeStkRequest, {
+        checkoutRequestId: args.checkoutRequestId,
+        resultCode: 0,
+        resultDescription: "Payment verified through Daraja STK query",
+        receipt: args.receipt,
+      });
+    } else {
+      await ctx.runMutation(internal.subscriptions.completeStkRequest, {
+        checkoutRequestId: args.checkoutRequestId,
+        resultCode: 0,
+        resultDescription: "Payment verified through Daraja STK query",
+        receipt: args.receipt,
+      });
+    }
     return { accepted: true, description: "Payment verified" };
   },
 });
@@ -345,11 +444,23 @@ export const darajaCallback = httpAction(async (ctx, request) => {
     return new Response("Missing STK callback identifiers", { status: 400 });
   }
   if (resultCode !== 0) {
-    await ctx.runMutation(internal.billing.completeStkRequest, {
-      checkoutRequestId,
-      resultCode,
-      resultDescription,
-    });
+    const billingRequest = await ctx.runQuery(
+      internal.billing.pendingStkRequest,
+      { checkoutRequestId },
+    );
+    if (billingRequest) {
+      await ctx.runMutation(internal.billing.completeStkRequest, {
+        checkoutRequestId,
+        resultCode,
+        resultDescription,
+      });
+    } else {
+      await ctx.runMutation(internal.subscriptions.completeStkRequest, {
+        checkoutRequestId,
+        resultCode,
+        resultDescription,
+      });
+    }
     return new Response("Callback received", { status: 200 });
   }
   if (

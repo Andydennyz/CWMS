@@ -13,12 +13,26 @@ export const coreTables = {
     slug: v.string(),
     ownerEmail: v.optional(v.string()),
     status: v.union(v.literal("active"), v.literal("suspended")),
+    trialStartedAt: v.optional(v.number()),
+    trialEndsAt: v.optional(v.number()),
+    paidUntilAt: v.optional(v.number()),
+    subscriptionStatus: v.optional(
+      v.union(v.literal("trial"), v.literal("active"), v.literal("expired")),
+    ),
+    suspensionReason: v.optional(
+      v.union(
+        v.literal("manual"),
+        v.literal("trial_expired"),
+        v.literal("subscription_expired"),
+      ),
+    ),
     createdAt: v.string(),
     updatedAt: v.string(),
     createdByUserId: v.optional(v.id("users")),
   })
     .index("by_slug", ["slug"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_subscriptionStatus", ["subscriptionStatus"]),
 
   platformAdminLogs: defineTable({
     actorEmail: v.string(),
@@ -28,12 +42,39 @@ export const coreTables = {
       v.literal("workspace.created"),
       v.literal("workspace.suspended"),
       v.literal("workspace.restored"),
+      v.literal("workspace.trial_expired"),
+      v.literal("workspace.subscription_expired"),
+      v.literal("workspace.subscription_extended"),
+      v.literal("workspace.payment_confirmed"),
     ),
     reason: v.optional(v.string()),
     createdAt: v.string(),
   })
     .index("by_createdAt", ["createdAt"])
     .index("by_workspaceId_and_createdAt", ["workspaceId", "createdAt"]),
+
+  workspaceSubscriptionPayments: defineTable({
+    workspaceId: v.id("workspaces"),
+    amountCents: v.number(),
+    method: v.union(v.literal("mpesa"), v.literal("manual")),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("succeeded"),
+      v.literal("failed"),
+    ),
+    initiatedByEmail: v.string(),
+    phone: v.optional(v.string()),
+    checkoutRequestId: v.optional(v.string()),
+    receipt: v.optional(v.string()),
+    reference: v.optional(v.string()),
+    confirmedByEmail: v.optional(v.string()),
+    resultDescription: v.optional(v.string()),
+    createdAt: v.string(),
+    completedAt: v.optional(v.string()),
+  })
+    .index("by_workspaceId_and_createdAt", ["workspaceId", "createdAt"])
+    .index("by_checkoutRequestId", ["checkoutRequestId"])
+    .index("by_reference", ["reference"]),
 
   businessSettings: defineTable({
     workspaceId: v.optional(v.id("workspaces")),

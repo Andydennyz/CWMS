@@ -12,6 +12,11 @@ import { fail, optionalText, requireText } from "./lib/errors";
 import { nextNumber } from "./lib/counters";
 import { CURRENCIES, EMAIL_PATTERN } from "./shared/customers";
 import { DEFAULT_ROLES } from "./shared/permissions";
+import {
+  applyManualExtension,
+  applyPaidPeriod,
+  SUBSCRIPTION_PRICE_CENTS,
+} from "./subscriptions";
 
 const PLATFORM_ADMIN_EMAILS = new Set([
   "andywesonga@gmail.com",
@@ -24,7 +29,8 @@ type AuthIdentity = {
 };
 
 function platformAdminEmail(identity: AuthIdentity | null): string | null {
-  if (!identity || identity.emailVerified !== true || !identity.email) return null;
+  if (!identity || identity.emailVerified !== true || !identity.email)
+    return null;
   const email = identity.email.trim().toLowerCase();
   return PLATFORM_ADMIN_EMAILS.has(email) ? email : null;
 }
@@ -102,15 +108,11 @@ export const getWorkspace = query({
     const [business, branches] = await Promise.all([
       ctx.db
         .query("businessSettings")
-        .withIndex("by_workspaceId", (q) =>
-          q.eq("workspaceId", workspace._id),
-        )
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspace._id))
         .first(),
       ctx.db
         .query("branches")
-        .withIndex("by_workspaceId", (q) =>
-          q.eq("workspaceId", workspace._id),
-        )
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspace._id))
         .take(100),
     ]);
     return { ...workspace, business, branches };
@@ -200,9 +202,7 @@ export const listWorkspaceEmployees = query({
     }
     const page = await ctx.db
       .query("employees")
-      .withIndex("by_workspaceId", (q) =>
-        q.eq("workspaceId", args.workspaceId),
-      )
+      .withIndex("by_workspaceId", (q) => q.eq("workspaceId", args.workspaceId))
       .order("desc")
       .paginate(args.paginationOpts);
     return {
@@ -299,17 +299,32 @@ export const getTenantIsolationAudit = query({
     }> = [];
 
     const checkWorkspaceId = async (
-      table: "businessSettings" | "branches" | "roles" | "employees" |
-        "customers" | "counters" | "dailyStats" | "auditLogs" |
-        "billingSettings" | "vehicles" | "washServices" | "washBays" |
-        "washSettings" | "washCommissionRates" | "washJobs" | "washWork" |
-        "carpetOrders" | "carpets",
+      table:
+        | "businessSettings"
+        | "branches"
+        | "roles"
+        | "employees"
+        | "customers"
+        | "counters"
+        | "dailyStats"
+        | "auditLogs"
+        | "billingSettings"
+        | "vehicles"
+        | "washServices"
+        | "washBays"
+        | "washSettings"
+        | "washCommissionRates"
+        | "washJobs"
+        | "washWork"
+        | "carpetOrders"
+        | "carpets",
     ) => {
       const rows = await ctx.db.query(table).take(501);
       let missing = 0;
       let unknown = 0;
       for (const row of rows) {
-        const rowWorkspaceId = "workspaceId" in row ? row.workspaceId : undefined;
+        const rowWorkspaceId =
+          "workspaceId" in row ? row.workspaceId : undefined;
         if (!rowWorkspaceId) {
           missing += 1;
           if (issues.length < 100) {
@@ -333,8 +348,10 @@ export const getTenantIsolationAudit = query({
       return { missing, unknown, sampled: rows.length };
     };
 
-    const direct: Record<string, { missing: number; unknown: number; sampled: number }> =
-      {};
+    const direct: Record<
+      string,
+      { missing: number; unknown: number; sampled: number }
+    > = {};
     for (const table of directTables) {
       direct[table] = await checkWorkspaceId(table);
     }
@@ -435,9 +452,7 @@ export const listWorkspaceCustomers = query({
     }
     return await ctx.db
       .query("customers")
-      .withIndex("by_workspaceId", (q) =>
-        q.eq("workspaceId", args.workspaceId),
-      )
+      .withIndex("by_workspaceId", (q) => q.eq("workspaceId", args.workspaceId))
       .order("desc")
       .paginate(args.paginationOpts);
   },
@@ -459,14 +474,22 @@ export const createWorkspace = mutation({
     const admin = await requirePlatformAdmin(ctx);
     const name = requireText(args.name, "Workspace name", 100);
     const ownerName = requireText(args.ownerName, "Owner name", 100);
-    const ownerEmail = requireText(args.ownerEmail, "Owner email", 254).toLowerCase();
+    const ownerEmail = requireText(
+      args.ownerEmail,
+      "Owner email",
+      254,
+    ).toLowerCase();
     if (!EMAIL_PATTERN.test(ownerEmail)) {
       fail("BAD_REQUEST", "Enter a valid owner email address");
     }
     if (!CURRENCIES.some((currency) => currency === args.currency)) {
       fail("BAD_REQUEST", "Unsupported currency");
     }
-    const businessEmail = optionalText(args.email, "Business email", 254)?.toLowerCase();
+    const businessEmail = optionalText(
+      args.email,
+      "Business email",
+      254,
+    )?.toLowerCase();
     if (businessEmail && !EMAIL_PATTERN.test(businessEmail)) {
       fail("BAD_REQUEST", "Enter a valid business email address");
     }
@@ -481,7 +504,11 @@ export const createWorkspace = mutation({
       );
     }
     const branchName = requireText(args.branchName, "Branch name", 100);
-    const branchCode = requireText(args.branchCode, "Branch code", 8).toUpperCase();
+    const branchCode = requireText(
+      args.branchCode,
+      "Branch code",
+      8,
+    ).toUpperCase();
     const workspaceId = await createWorkspaceRecord(ctx, {
       name,
       ownerEmail,
@@ -555,8 +582,18 @@ export const setWorkspaceStatus = mutation({
       args.status === "suspended"
         ? requireText(args.reason ?? "", "Suspension reason", 300)
         : optionalText(args.reason, "Restoration note", 300);
+    if (args.status === "active") {
+      const expiry = workspace.paidUntilAt ?? workspace.trialEndsAt;
+      if (expiry !== undefined && expiry <= Date.now()) {
+        fail(
+          "CONFLICT",
+          "An expired workspace must be renewed or extended before it can be restored",
+        );
+      }
+    }
     await ctx.db.patch("workspaces", workspace._id, {
       status: args.status,
+      suspensionReason: args.status === "suspended" ? "manual" : undefined,
       updatedAt: new Date().toISOString(),
     });
     await writePlatformLog(
@@ -569,6 +606,92 @@ export const setWorkspaceStatus = mutation({
       reason,
     );
     return null;
+  },
+});
+
+export const extendWorkspaceSubscription = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    days: v.number(),
+    reason: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await requirePlatformAdmin(ctx);
+    const workspace = await ctx.db.get("workspaces", args.workspaceId);
+    if (!workspace) fail("NOT_FOUND", "Workspace not found");
+    const reason = optionalText(args.reason, "Extension note", 300);
+    const paidUntilAt = await applyManualExtension(ctx, workspace, args.days);
+    await writePlatformLog(
+      ctx,
+      admin.email,
+      workspace,
+      "workspace.subscription_extended",
+      `${args.days} days${reason ? `: ${reason}` : ""}`,
+    );
+    return { paidUntilAt };
+  },
+});
+
+export const confirmWorkspacePayment = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    amountCents: v.number(),
+    reference: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await requirePlatformAdmin(ctx);
+    const workspace = await ctx.db.get("workspaces", args.workspaceId);
+    if (!workspace) fail("NOT_FOUND", "Workspace not found");
+    if (args.amountCents !== SUBSCRIPTION_PRICE_CENTS) {
+      fail("BAD_REQUEST", "The renewal payment must be KSh 400");
+    }
+    const reference = requireText(args.reference, "Payment reference", 30)
+      .toUpperCase()
+      .replace(/\s/g, "");
+    const existing = await ctx.db
+      .query("workspaceSubscriptionPayments")
+      .withIndex("by_reference", (q) => q.eq("reference", reference))
+      .first();
+    const billingDuplicate = await ctx.db
+      .query("billingPayments")
+      .withIndex("by_referenceKey", (q) =>
+        q.eq("referenceKey", `mpesa:${reference}`),
+      )
+      .first();
+    const washDuplicate = await ctx.db
+      .query("payments")
+      .withIndex("by_referenceKey", (q) =>
+        q.eq("referenceKey", `mpesa:${reference}`),
+      )
+      .first();
+    if (existing || billingDuplicate || washDuplicate) {
+      fail("CONFLICT", "This payment reference has already been recorded");
+    }
+
+    const note = optionalText(args.note, "Payment note", 300);
+    const createdAt = new Date().toISOString();
+    await ctx.db.insert("workspaceSubscriptionPayments", {
+      workspaceId: workspace._id,
+      amountCents: SUBSCRIPTION_PRICE_CENTS,
+      method: "manual",
+      status: "succeeded",
+      initiatedByEmail: admin.email,
+      confirmedByEmail: admin.email,
+      reference,
+      resultDescription: note ?? "Payment confirmed by platform administrator",
+      createdAt,
+      completedAt: createdAt,
+    });
+    const paidUntilAt = await applyPaidPeriod(ctx, workspace);
+    await writePlatformLog(
+      ctx,
+      admin.email,
+      workspace,
+      "workspace.payment_confirmed",
+      `KSh 400 · ${reference}${note ? ` · ${note}` : ""}`,
+    );
+    return { paidUntilAt };
   },
 });
 

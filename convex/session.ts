@@ -70,14 +70,45 @@ export const get = query({
     if (employee.status !== "active") {
       return { status: "suspended" as const, businessName: business.name };
     }
+    const role = await ctx.db.get("roles", employee.roleId);
+    if (!role)
+      return { status: "suspended" as const, businessName: business.name };
+    let subscription:
+      | {
+          status: Doc<"workspaces">["subscriptionStatus"];
+          trialEndsAt?: number;
+          paidUntilAt?: number;
+          canRenew: boolean;
+        }
+      | undefined;
     if (employee.workspaceId) {
       const workspace = await ctx.db.get("workspaces", employee.workspaceId);
-      if (!workspace || workspace.status !== "active") {
+      if (!workspace) {
         return { status: "suspended" as const, businessName: business.name };
       }
+      const subscriptionExpiry = workspace.paidUntilAt ?? workspace.trialEndsAt;
+      if (
+        workspace.suspensionReason !== "manual" &&
+        subscriptionExpiry !== undefined &&
+        subscriptionExpiry <= Date.now()
+      ) {
+        return {
+          status: "subscription_expired" as const,
+          businessName: business.name,
+          expiresAt: subscriptionExpiry,
+          canRenew: role.key === "super_admin",
+        };
+      }
+      if (workspace.status !== "active") {
+        return { status: "suspended" as const, businessName: business.name };
+      }
+      subscription = {
+        status: workspace.subscriptionStatus,
+        trialEndsAt: workspace.trialEndsAt,
+        paidUntilAt: workspace.paidUntilAt,
+        canRenew: role.key === "super_admin",
+      };
     }
-    const role = await ctx.db.get("roles", employee.roleId);
-    if (!role) return { status: "suspended" as const, businessName: business.name };
 
     const permissions = effectivePermissions(role);
     const branches = employee.workspaceId
@@ -98,9 +129,18 @@ export const get = query({
       },
       roleName: role.name,
       permissions,
+      subscription,
       branches: branches
-        .filter((b) => permissions.includes("branches.all") || b._id === employee.branchId)
-        .map((b) => ({ _id: b._id, name: b.name, code: b.code, active: b.active })),
+        .filter(
+          (b) =>
+            permissions.includes("branches.all") || b._id === employee.branchId,
+        )
+        .map((b) => ({
+          _id: b._id,
+          name: b.name,
+          code: b.code,
+          active: b.active,
+        })),
       business: {
         name: business.name,
         currency: business.currency,
@@ -126,7 +166,8 @@ export const setup = mutation({
       fail("CONFLICT", "This business is already set up");
     }
     const email = optionalText(args.businessEmail, "Business email");
-    if (email && !EMAIL_PATTERN.test(email)) fail("BAD_REQUEST", "Enter a valid business email");
+    if (email && !EMAIL_PATTERN.test(email))
+      fail("BAD_REQUEST", "Enter a valid business email");
 
     const businessName = requireText(args.businessName, "Business name");
     const workspaceId = await createWorkspace(ctx, {
@@ -140,7 +181,14 @@ export const setup = mutation({
       phone: optionalText(args.businessPhone, "Business phone", 30),
       email,
       currency: "KES",
-      departments: ["Management", "Car Wash", "Carpet Cleaning", "Logistics", "Finance", "Support"],
+      departments: [
+        "Management",
+        "Car Wash",
+        "Carpet Cleaning",
+        "Logistics",
+        "Finance",
+        "Support",
+      ],
     });
     const branchId = await ctx.db.insert("branches", {
       workspaceId,
@@ -208,7 +256,8 @@ export const acceptInvite = mutation({
     if (existing) fail("CONFLICT", "You already have an employee record");
 
     const invite = await findInvite(ctx);
-    if (!invite) fail("NOT_FOUND", "No invitation found for your verified email");
+    if (!invite)
+      fail("NOT_FOUND", "No invitation found for your verified email");
     await ctx.db.patch("employees", invite._id, { userId: user._id });
 
     const role = await ctx.db.get("roles", invite.roleId);

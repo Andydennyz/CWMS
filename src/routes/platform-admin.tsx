@@ -113,7 +113,10 @@ function PlatformAdminPage() {
       </GateScreen>
     );
   }
-  if (adminSession === undefined || workspacePage.status === "LoadingFirstPage") {
+  if (
+    adminSession === undefined ||
+    workspacePage.status === "LoadingFirstPage"
+  ) {
     return <Skeleton className="m-6 h-[80vh]" />;
   }
 
@@ -135,9 +138,9 @@ function AdminConsole({
   selectedWorkspaceId,
   setSelectedWorkspaceId,
 }: {
-  workspacePage: ReturnType<typeof usePaginatedQuery<
-    typeof api.platformAdmin.listWorkspaces
-  >>;
+  workspacePage: ReturnType<
+    typeof usePaginatedQuery<typeof api.platformAdmin.listWorkspaces>
+  >;
   statusFilter: "all" | "active" | "suspended";
   setStatusFilter: (status: "all" | "active" | "suspended") => void;
   selectedWorkspaceId: Id<"workspaces"> | null;
@@ -147,6 +150,12 @@ function AdminConsole({
   const [createOpen, setCreateOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [statusReason, setStatusReason] = useState("");
+  const [extensionOpen, setExtensionOpen] = useState(false);
+  const [extensionDays, setExtensionDays] = useState("30");
+  const [extensionReason, setExtensionReason] = useState("");
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentReference, setPaymentReference] = useState("");
+  const [paymentNote, setPaymentNote] = useState("");
   const [form, setForm] = useState({
     name: "",
     ownerName: "",
@@ -157,6 +166,10 @@ function AdminConsole({
   });
   const createWorkspace = useMutation(api.platformAdmin.createWorkspace);
   const setWorkspaceStatus = useMutation(api.platformAdmin.setWorkspaceStatus);
+  const extendSubscription = useMutation(
+    api.platformAdmin.extendWorkspaceSubscription,
+  );
+  const confirmPayment = useMutation(api.platformAdmin.confirmWorkspacePayment);
   const isolationAudit = useQuery(
     api.platformAdmin.getTenantIsolationAudit,
     {},
@@ -203,7 +216,9 @@ function AdminConsole({
       });
       toast.success("Workspace created and owner invitation prepared.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not create workspace.");
+      toast.error(
+        error instanceof Error ? error.message : "Could not create workspace.",
+      );
     }
   }
 
@@ -225,7 +240,53 @@ function AdminConsole({
           : "Workspace restored.",
       );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update workspace.");
+      toast.error(
+        error instanceof Error ? error.message : "Could not update workspace.",
+      );
+    }
+  }
+
+  async function submitExtension() {
+    if (!selectedWorkspaceId) return;
+    try {
+      const result = await extendSubscription({
+        workspaceId: selectedWorkspaceId,
+        days: Number(extensionDays),
+        reason: extensionReason,
+      });
+      setExtensionOpen(false);
+      setExtensionReason("");
+      toast.success(
+        `Workspace access extended through ${formatTimestamp(result.paidUntilAt)}.`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not extend workspace access.",
+      );
+    }
+  }
+
+  async function submitPaymentConfirmation() {
+    if (!selectedWorkspaceId) return;
+    try {
+      const result = await confirmPayment({
+        workspaceId: selectedWorkspaceId,
+        amountCents: 40_000,
+        reference: paymentReference,
+        note: paymentNote,
+      });
+      setPaymentOpen(false);
+      setPaymentReference("");
+      setPaymentNote("");
+      toast.success(
+        `Payment confirmed. Access is valid through ${formatTimestamp(result.paidUntilAt)}.`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not confirm payment.",
+      );
     }
   }
 
@@ -263,7 +324,9 @@ function AdminConsole({
                     <CircleAlert className="size-5 text-amber-400" />
                   )}
                   <div>
-                    <p className="text-sm font-medium">Tenant isolation audit</p>
+                    <p className="text-sm font-medium">
+                      Tenant isolation audit
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {isolationAudit.status === "migration-required"
                         ? "Legacy tenant data exists, but no workspace has been initialized."
@@ -307,7 +370,8 @@ function AdminConsole({
                   key={`${issue.table}-${issue.recordId}`}
                   className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs"
                 >
-                  <span className="font-medium">{issue.table}</span>: {issue.issue}
+                  <span className="font-medium">{issue.table}</span>:{" "}
+                  {issue.issue}
                 </p>
               ))}
             </CardContent>
@@ -428,6 +492,16 @@ function AdminConsole({
               setStatusReason("");
               setStatusOpen(true);
             }}
+            onExtendClick={() => {
+              setExtensionDays("30");
+              setExtensionReason("");
+              setExtensionOpen(true);
+            }}
+            onPaymentClick={() => {
+              setPaymentReference("");
+              setPaymentNote("");
+              setPaymentOpen(true);
+            }}
           />
         </div>
       </div>
@@ -438,11 +512,14 @@ function AdminConsole({
             <DialogTitle>Create tenant workspace</DialogTitle>
             <DialogDescription>
               This creates the business, first branch, tenant roles and a
-              verified-email owner invitation. Workspace data is retained if
-              the tenant is later suspended.
+              verified-email owner invitation. Workspace data is retained if the
+              tenant is later suspended.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={(event) => void submitWorkspace(event)} className="space-y-4">
+          <form
+            onSubmit={(event) => void submitWorkspace(event)}
+            className="space-y-4"
+          >
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Workspace / business name">
                 <Input
@@ -575,10 +652,7 @@ function AdminConsole({
             </Field>
           )}
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setStatusOpen(false)}
-            >
+            <Button variant="outline" onClick={() => setStatusOpen(false)}>
               Cancel
             </Button>
             <Button
@@ -589,12 +663,98 @@ function AdminConsole({
               }
               disabled={
                 !selectedWorkspace ||
-                (selectedWorkspace.status === "active" &&
-                  !statusReason.trim())
+                (selectedWorkspace.status === "active" && !statusReason.trim())
               }
               onClick={() => void changeWorkspaceStatus()}
             >
               {selectedWorkspace?.status === "active" ? "Suspend" : "Restore"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={extensionOpen} onOpenChange={setExtensionOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Extend workspace access</DialogTitle>
+            <DialogDescription>
+              Add time from the later of today or the current expiry. Manually
+              suspended workspaces remain suspended.
+            </DialogDescription>
+          </DialogHeader>
+          <Field label="Days to add (1–365)">
+            <Input
+              className={inputClass}
+              type="number"
+              min={1}
+              max={365}
+              step={1}
+              required
+              value={extensionDays}
+              onChange={(event) => setExtensionDays(event.target.value)}
+            />
+          </Field>
+          <Field label="Audit note (optional)">
+            <Input
+              className={inputClass}
+              maxLength={300}
+              value={extensionReason}
+              onChange={(event) => setExtensionReason(event.target.value)}
+            />
+          </Field>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExtensionOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                !Number.isInteger(Number(extensionDays)) ||
+                Number(extensionDays) < 1 ||
+                Number(extensionDays) > 365
+              }
+              onClick={() => void submitExtension()}
+            >
+              Extend access
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm KSh 400 payment</DialogTitle>
+            <DialogDescription>
+              Record a payment you verified outside the M-Pesa checkout flow.
+              Confirmation activates the workspace for 30 days.
+            </DialogDescription>
+          </DialogHeader>
+          <Field label="Payment / M-Pesa reference">
+            <Input
+              className={inputClass}
+              required
+              maxLength={30}
+              value={paymentReference}
+              onChange={(event) => setPaymentReference(event.target.value)}
+            />
+          </Field>
+          <Field label="Confirmation note (optional)">
+            <Input
+              className={inputClass}
+              maxLength={300}
+              value={paymentNote}
+              onChange={(event) => setPaymentNote(event.target.value)}
+            />
+          </Field>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPaymentOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!paymentReference.trim()}
+              onClick={() => void submitPaymentConfirmation()}
+            >
+              Confirm and activate
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -611,14 +771,20 @@ function WorkspaceDetails({
   employees,
   audit,
   onStatusClick,
+  onExtendClick,
+  onPaymentClick,
 }: {
   workspace:
-    | NonNullable<ReturnType<typeof useQuery<typeof api.platformAdmin.getWorkspace>>>
+    | NonNullable<
+        ReturnType<typeof useQuery<typeof api.platformAdmin.getWorkspace>>
+      >
     | null
     | undefined;
   summary:
     | NonNullable<
-        ReturnType<typeof useQuery<typeof api.platformAdmin.getWorkspaceSummary>>
+        ReturnType<
+          typeof useQuery<typeof api.platformAdmin.getWorkspaceSummary>
+        >
       >
     | null
     | undefined;
@@ -629,8 +795,12 @@ function WorkspaceDetails({
   employees: ReturnType<
     typeof usePaginatedQuery<typeof api.platformAdmin.listWorkspaceEmployees>
   >;
-  audit: ReturnType<typeof usePaginatedQuery<typeof api.platformAdmin.listAuditLog>>;
+  audit: ReturnType<
+    typeof usePaginatedQuery<typeof api.platformAdmin.listAuditLog>
+  >;
   onStatusClick: () => void;
+  onExtendClick: () => void;
+  onPaymentClick: () => void;
 }) {
   if (isLoading) return <Skeleton className="h-[34rem]" />;
   if (!workspace) {
@@ -640,7 +810,8 @@ function WorkspaceDetails({
           <Building2 className="mx-auto size-8 text-muted-foreground/60" />
           <p className="font-medium">Select a workspace</p>
           <p className="text-sm text-muted-foreground">
-            Tenant profile, customer records and platform actions will appear here.
+            Tenant profile, customer records and platform actions will appear
+            here.
           </p>
         </div>
       </Card>
@@ -661,17 +832,36 @@ function WorkspaceDetails({
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <Info label="Created" value={formatDate(workspace.createdAt)} />
-            <Info label="Currency" value={workspace.business?.currency ?? "—"} />
+            <Info
+              label="Currency"
+              value={workspace.business?.currency ?? "—"}
+            />
             <Info label="Branches" value={String(workspace.branches.length)} />
             <Info label="Slug" value={workspace.slug} />
+            <Info
+              label="Subscription"
+              value={workspace.subscriptionStatus ?? "not initialized"}
+            />
+            <Info
+              label={workspace.paidUntilAt ? "Paid through" : "Trial ends"}
+              value={formatTimestamp(
+                workspace.paidUntilAt ?? workspace.trialEndsAt,
+              )}
+            />
           </div>
           {summary ? (
             <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
               <Info label="Employees" value={String(summary.employees)} />
-              <Info label="Active staff" value={String(summary.activeEmployees)} />
+              <Info
+                label="Active staff"
+                value={String(summary.activeEmployees)}
+              />
               <Info label="Customers" value={String(summary.customers)} />
               <Info label="Wash jobs" value={String(summary.washJobs)} />
-              <Info label="Carpet orders" value={String(summary.carpetOrders)} />
+              <Info
+                label="Carpet orders"
+                value={String(summary.carpetOrders)}
+              />
               <Info label="Audit rows" value={String(summary.auditLogs)} />
             </div>
           ) : (
@@ -702,8 +892,18 @@ function WorkspaceDetails({
             className="w-full"
             onClick={onStatusClick}
           >
-            {workspace.status === "active" ? "Suspend workspace" : "Restore workspace"}
+            {workspace.status === "active"
+              ? "Suspend workspace"
+              : "Restore workspace"}
           </Button>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button variant="secondary" onClick={onExtendClick}>
+              Extend expiry
+            </Button>
+            <Button variant="secondary" onClick={onPaymentClick}>
+              Confirm KSh 400
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -825,7 +1025,9 @@ function WorkspaceDetails({
       <Card className="border-white/10 bg-card/80">
         <CardHeader>
           <CardTitle className="text-base">Platform audit trail</CardTitle>
-          <CardDescription>Workspace lifecycle actions by the owner.</CardDescription>
+          <CardDescription>
+            Workspace lifecycle actions by the owner.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {audit.results.map((entry) => (
@@ -913,6 +1115,14 @@ function formatDate(value: string) {
     year: "numeric",
     month: "short",
     day: "numeric",
+  });
+}
+
+function formatTimestamp(value?: number) {
+  if (value === undefined) return "—";
+  return new Date(value).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
   });
 }
 

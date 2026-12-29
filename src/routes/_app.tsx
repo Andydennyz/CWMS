@@ -5,6 +5,7 @@ import AppShell from "@/components/app/app-shell.tsx";
 import GateScreen from "@/components/app/gate-screen.tsx";
 import InviteScreen from "@/components/app/invite-screen.tsx";
 import SetupForm from "@/components/app/setup-form.tsx";
+import SubscriptionRenewal from "@/components/app/subscription-renewal.tsx";
 import { SignInButton } from "@/components/ui/signin.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { api } from "@/convex/_generated/api.js";
@@ -25,7 +26,10 @@ function AppLayout() {
   const { user } = useAuth();
   if (!user) {
     return (
-      <GateScreen title="Sign in to continue" description="This workspace is for staff only.">
+      <GateScreen
+        title="Sign in to continue"
+        description="This workspace is for staff only."
+      >
         <SignInButton className="w-full" />
       </GateScreen>
     );
@@ -62,6 +66,22 @@ function StaffGate() {
           title="Access suspended"
           description={`Your access to ${session.businessName} is turned off. Speak to an administrator.`}
         >
+          <SignInButton variant="secondary" className="w-full" />
+        </GateScreen>
+      );
+    case "subscription_expired":
+      return (
+        <GateScreen
+          title="Workspace subscription expired"
+          description={`${session.businessName}'s trial or paid period ended on ${new Date(session.expiresAt).toLocaleDateString()}. Workspace access is suspended until renewal.`}
+        >
+          {session.canRenew ? (
+            <SubscriptionRenewal />
+          ) : (
+            <p className="text-center text-sm text-muted-foreground">
+              Ask your workspace Super Administrator to renew the subscription.
+            </p>
+          )}
           <SignInButton variant="secondary" className="w-full" />
         </GateScreen>
       );

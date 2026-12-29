@@ -1,5 +1,8 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { internal } from "../_generated/api";
+
+export const TRIAL_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
 
 export async function createWorkspace(
   ctx: MutationCtx,
@@ -29,13 +32,26 @@ export async function createWorkspace(
   }
 
   const now = new Date().toISOString();
-  return await ctx.db.insert("workspaces", {
+  const createdAt = Date.parse(now);
+  const workspaceId = await ctx.db.insert("workspaces", {
     name: input.name.trim(),
     slug,
     ownerEmail: input.ownerEmail?.trim().toLowerCase() || undefined,
     status: "active",
+    trialStartedAt: createdAt,
+    trialEndsAt: createdAt + TRIAL_DURATION_MS,
+    subscriptionStatus: "trial",
     createdAt: now,
     updatedAt: now,
     createdByUserId: input.createdByUserId,
   });
+  await ctx.scheduler.runAt(
+    createdAt + TRIAL_DURATION_MS,
+    internal.subscriptions.expireWorkspace,
+    {
+      workspaceId,
+      expectedExpiryAt: createdAt + TRIAL_DURATION_MS,
+    },
+  );
+  return workspaceId;
 }
