@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   useConvexAuth,
   useMutation,
@@ -6,6 +6,7 @@ import {
   useQuery,
 } from "convex/react";
 import {
+  ArrowUpRight,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -688,6 +689,14 @@ function WorkspaceDetails({
               ))}
             </div>
           </div>
+          <Button
+            render={<Link to="/overview" />}
+            nativeButton={false}
+            className="w-full"
+          >
+            Open workspace
+            <ArrowUpRight />
+          </Button>
           <Button
             variant={workspace.status === "active" ? "destructive" : "default"}
             className="w-full"
