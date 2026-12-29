@@ -55,6 +55,32 @@ describe("platform administrator access", () => {
     );
   });
 
+  it("reports legacy records as a pending migration when no workspace exists", async () => {
+    const t = convexTest(schema, modules);
+    const admin = t.withIdentity({
+      tokenIdentifier: "test|platform-owner",
+      subject: "platform-owner",
+      email: "andywesonga@gmail.com",
+      emailVerified: true,
+    });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("businessSettings", {
+        name: "Legacy Wash",
+        currency: "KES",
+        departments: ["Management"],
+      });
+    });
+
+    const audit = await admin.query(
+      api.platformAdmin.getTenantIsolationAudit,
+      {},
+    );
+    expect(audit.status).toBe("migration-required");
+    expect(audit.migrationRequired).toBe(true);
+    expect(audit.legacyTables).toContain("businessSettings");
+    expect(audit.issues).toEqual([]);
+  });
+
   it("creates and manages workspaces and tenant CRM for platform admins", async () => {
     const t = convexTest(schema, modules);
     const admin = t.withIdentity({

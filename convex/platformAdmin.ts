@@ -226,6 +226,72 @@ export const getTenantIsolationAudit = query({
     await requirePlatformAdmin(ctx);
     const workspaces = await ctx.db.query("workspaces").take(5001);
     const workspaceIds = new Set(workspaces.map((workspace) => workspace._id));
+    const directTables: (
+      | "businessSettings"
+      | "branches"
+      | "roles"
+      | "employees"
+      | "customers"
+      | "counters"
+      | "dailyStats"
+      | "auditLogs"
+      | "billingSettings"
+      | "vehicles"
+      | "washServices"
+      | "washBays"
+      | "washSettings"
+      | "washCommissionRates"
+      | "washJobs"
+      | "washWork"
+      | "carpetOrders"
+      | "carpets"
+    )[] = [
+      "businessSettings",
+      "branches",
+      "roles",
+      "employees",
+      "customers",
+      "counters",
+      "dailyStats",
+      "auditLogs",
+      "billingSettings",
+      "vehicles",
+      "washServices",
+      "washBays",
+      "washSettings",
+      "washCommissionRates",
+      "washJobs",
+      "washWork",
+      "carpetOrders",
+      "carpets",
+    ];
+
+    if (workspaces.length === 0) {
+      const legacyTables = (
+        await Promise.all(
+          directTables.map(async (table) => ({
+            table,
+            hasRecords: (await ctx.db.query(table).take(1)).length > 0,
+          })),
+        )
+      )
+        .filter((entry) => entry.hasRecords)
+        .map((entry) => entry.table);
+      return {
+        checkedAt: new Date().toISOString(),
+        workspaceCount: 0,
+        workspaceCountIsSampled: false,
+        migrationRequired: legacyTables.length > 0,
+        legacyTables,
+        direct: {},
+        branchOwnershipIssues: 0,
+        employeeRelationshipIssues: 0,
+        customerRelationshipIssues: 0,
+        issues: [],
+        status: legacyTables.length > 0 ? "migration-required" : "healthy",
+      };
+    }
+
     const issues: Array<{
       table: string;
       recordId: string;
@@ -267,26 +333,6 @@ export const getTenantIsolationAudit = query({
       return { missing, unknown, sampled: rows.length };
     };
 
-    const directTables: Parameters<typeof checkWorkspaceId>[0][] = [
-      "businessSettings",
-      "branches",
-      "roles",
-      "employees",
-      "customers",
-      "counters",
-      "dailyStats",
-      "auditLogs",
-      "billingSettings",
-      "vehicles",
-      "washServices",
-      "washBays",
-      "washSettings",
-      "washCommissionRates",
-      "washJobs",
-      "washWork",
-      "carpetOrders",
-      "carpets",
-    ];
     const direct: Record<string, { missing: number; unknown: number; sampled: number }> =
       {};
     for (const table of directTables) {
@@ -357,6 +403,8 @@ export const getTenantIsolationAudit = query({
       checkedAt: new Date().toISOString(),
       workspaceCount: workspaces.length,
       workspaceCountIsSampled: workspaces.length > 5000,
+      migrationRequired: false,
+      legacyTables: [],
       direct,
       branchOwnershipIssues,
       employeeRelationshipIssues,

@@ -264,9 +264,9 @@ function AdminConsole({
                   <div>
                     <p className="text-sm font-medium">Tenant isolation audit</p>
                     <p className="text-xs text-muted-foreground">
-                      {isolationAudit.workspaceCount} workspaces checked ·{" "}
-                      {isolationAudit.issues.length} issue
-                      {isolationAudit.issues.length === 1 ? "" : "s"} found
+                      {isolationAudit.status === "migration-required"
+                        ? "Legacy tenant data exists, but no workspace has been initialized."
+                        : `${isolationAudit.workspaceCount} workspaces checked · ${isolationAudit.issues.length} issue${isolationAudit.issues.length === 1 ? "" : "s"} found`}
                     </p>
                   </div>
                 </div>
@@ -280,6 +280,27 @@ function AdminConsole({
                   {isolationAudit.status}
                 </Badge>
               </div>
+              {isolationAudit.status === "migration-required" ? (
+                <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">
+                  Run{" "}
+                  <code className="font-mono text-foreground">
+                    migrations:migrateInitialWorkspaceCore
+                  </code>{" "}
+                  against this deployment, repeating it until it returns{" "}
+                  <code className="font-mono text-foreground">
+                    complete: true
+                  </code>
+                  . This initializes the legacy workspace and assigns its
+                  existing records; this is a migration state, not a confirmed
+                  cross-tenant leak.
+                  {isolationAudit.legacyTables.length > 0 ? (
+                    <span className="mt-1 block">
+                      Legacy records detected in:{" "}
+                      {isolationAudit.legacyTables.join(", ")}.
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
               {isolationAudit.issues.slice(0, 5).map((issue) => (
                 <p
                   key={`${issue.table}-${issue.recordId}`}
