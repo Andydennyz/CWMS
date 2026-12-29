@@ -35,6 +35,7 @@ tsconfig.tsbuildinfo
 # Environment variables
 .env*
 !.env.docker.example
+!.env.production
 
 # Private project documentation
 /MYREADME.md

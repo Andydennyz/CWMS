@@ -7,6 +7,8 @@
     "dev": "vite dev",
     "preview": "vite preview",
     "build": "vite build",
+    "convex:deploy:prod": "convex deploy --env-file .env.production --yes",
+    "convex:migrate:workspace:prod": "convex run migrations:migrateInitialWorkspaceCore \"{}\" --env-file .env.production",
     "start": "node .output/server/index.mjs",
     "generate-routes": "tsr generate",
     "typecheck": "tsr generate && tsc --noEmit && tsc --noEmit --project convex/tsconfig.json",
