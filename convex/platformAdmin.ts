@@ -117,6 +117,264 @@ export const getWorkspace = query({
   },
 });
 
+export const getWorkspaceSummary = query({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    await requirePlatformAdmin(ctx);
+    if (!(await ctx.db.get("workspaces", args.workspaceId))) {
+      fail("NOT_FOUND", "Workspace not found");
+    }
+
+    const [branches, employees, customers, washJobs, carpetOrders, auditLogs] =
+      await Promise.all([
+        ctx.db
+          .query("branches")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", args.workspaceId),
+          )
+          .take(5001),
+        ctx.db
+          .query("employees")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", args.workspaceId),
+          )
+          .take(5001),
+        ctx.db
+          .query("customers")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", args.workspaceId),
+          )
+          .take(5001),
+        ctx.db
+          .query("washJobs")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", args.workspaceId),
+          )
+          .take(5001),
+        ctx.db
+          .query("carpetOrders")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", args.workspaceId),
+          )
+          .take(5001),
+        ctx.db
+          .query("auditLogs")
+          .withIndex("by_workspaceId", (q) =>
+            q.eq("workspaceId", args.workspaceId),
+          )
+          .take(5001),
+      ]);
+
+    const activeEmployees = employees.filter(
+      (employee) => employee.status === "active",
+    ).length;
+    return {
+      branches: branches.length,
+      employees: employees.length,
+      activeEmployees,
+      customers: customers.length,
+      washJobs: washJobs.length,
+      carpetOrders: carpetOrders.length,
+      auditLogs: auditLogs.length,
+      sampled: [
+        branches,
+        employees,
+        customers,
+        washJobs,
+        carpetOrders,
+        auditLogs,
+      ].some((rows) => rows.length > 5000),
+    };
+  },
+});
+
+export const listWorkspaceEmployees = query({
+  args: {
+    workspaceId: v.id("workspaces"),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    await requirePlatformAdmin(ctx);
+    if (!(await ctx.db.get("workspaces", args.workspaceId))) {
+      fail("NOT_FOUND", "Workspace not found");
+    }
+    const page = await ctx.db
+      .query("employees")
+      .withIndex("by_workspaceId", (q) =>
+        q.eq("workspaceId", args.workspaceId),
+      )
+      .order("desc")
+      .paginate(args.paginationOpts);
+    return {
+      ...page,
+      page: await Promise.all(
+        page.page.map(async (employee) => ({
+          ...employee,
+          role: await ctx.db.get("roles", employee.roleId),
+          branch: employee.branchId
+            ? await ctx.db.get("branches", employee.branchId)
+            : null,
+        })),
+      ),
+    };
+  },
+});
+
+export const getTenantIsolationAudit = query({
+  args: {},
+  handler: async (ctx) => {
+    await requirePlatformAdmin(ctx);
+    const workspaces = await ctx.db.query("workspaces").take(5001);
+    const workspaceIds = new Set(workspaces.map((workspace) => workspace._id));
+    const issues: Array<{
+      table: string;
+      recordId: string;
+      issue: string;
+    }> = [];
+
+    const checkWorkspaceId = async (
+      table: "businessSettings" | "branches" | "roles" | "employees" |
+        "customers" | "counters" | "dailyStats" | "auditLogs" |
+        "billingSettings" | "vehicles" | "washServices" | "washBays" |
+        "washSettings" | "washCommissionRates" | "washJobs" | "washWork" |
+        "carpetOrders" | "carpets",
+    ) => {
+      const rows = await ctx.db.query(table).take(501);
+      let missing = 0;
+      let unknown = 0;
+      for (const row of rows) {
+        const rowWorkspaceId = "workspaceId" in row ? row.workspaceId : undefined;
+        if (!rowWorkspaceId) {
+          missing += 1;
+          if (issues.length < 100) {
+            issues.push({
+              table,
+              recordId: row._id,
+              issue: "missing workspaceId",
+            });
+          }
+        } else if (!workspaceIds.has(rowWorkspaceId)) {
+          unknown += 1;
+          if (issues.length < 100) {
+            issues.push({
+              table,
+              recordId: row._id,
+              issue: "workspaceId references a missing workspace",
+            });
+          }
+        }
+      }
+      return { missing, unknown, sampled: rows.length };
+    };
+
+    const directTables: Parameters<typeof checkWorkspaceId>[0][] = [
+      "businessSettings",
+      "branches",
+      "roles",
+      "employees",
+      "customers",
+      "counters",
+      "dailyStats",
+      "auditLogs",
+      "billingSettings",
+      "vehicles",
+      "washServices",
+      "washBays",
+      "washSettings",
+      "washCommissionRates",
+      "washJobs",
+      "washWork",
+      "carpetOrders",
+      "carpets",
+    ];
+    const direct: Record<string, { missing: number; unknown: number; sampled: number }> =
+      {};
+    for (const table of directTables) {
+      direct[table] = await checkWorkspaceId(table);
+    }
+
+    const branches = await ctx.db.query("branches").take(501);
+    let branchOwnershipIssues = 0;
+    for (const branch of branches) {
+      if (
+        !branch.workspaceId ||
+        (branch.workspaceId && !workspaceIds.has(branch.workspaceId))
+      ) {
+        branchOwnershipIssues += 1;
+      }
+    }
+
+    const employees = await ctx.db.query("employees").take(501);
+    let employeeRelationshipIssues = 0;
+    for (const employee of employees) {
+      if (employee.workspaceId) {
+        const role = await ctx.db.get("roles", employee.roleId);
+        if (!role || role.workspaceId !== employee.workspaceId) {
+          employeeRelationshipIssues += 1;
+          if (issues.length < 100) {
+            issues.push({
+              table: "employees",
+              recordId: employee._id,
+              issue: "role is missing or belongs to another workspace",
+            });
+          }
+        }
+        if (employee.branchId) {
+          const branch = await ctx.db.get("branches", employee.branchId);
+          if (!branch || branch.workspaceId !== employee.workspaceId) {
+            employeeRelationshipIssues += 1;
+            if (issues.length < 100) {
+              issues.push({
+                table: "employees",
+                recordId: employee._id,
+                issue: "branch is missing or belongs to another workspace",
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const customers = await ctx.db.query("customers").take(501);
+    let customerRelationshipIssues = 0;
+    for (const customer of customers) {
+      if (customer.workspaceId) {
+        const branch = await ctx.db.get("branches", customer.branchId);
+        if (!branch || branch.workspaceId !== customer.workspaceId) {
+          customerRelationshipIssues += 1;
+          if (issues.length < 100) {
+            issues.push({
+              table: "customers",
+              recordId: customer._id,
+              issue: "branch is missing or belongs to another workspace",
+            });
+          }
+        }
+      }
+    }
+
+    return {
+      checkedAt: new Date().toISOString(),
+      workspaceCount: workspaces.length,
+      workspaceCountIsSampled: workspaces.length > 5000,
+      direct,
+      branchOwnershipIssues,
+      employeeRelationshipIssues,
+      customerRelationshipIssues,
+      issues,
+      status:
+        branchOwnershipIssues === 0 &&
+        employeeRelationshipIssues === 0 &&
+        customerRelationshipIssues === 0 &&
+        Object.values(direct).every(
+          (count) => count.missing === 0 && count.unknown === 0,
+        )
+          ? "healthy"
+          : "attention-required",
+    };
+  },
+});
+
 export const listWorkspaceCustomers = query({
   args: {
     workspaceId: v.id("workspaces"),

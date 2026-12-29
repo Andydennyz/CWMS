@@ -138,6 +138,32 @@ describe("platform administrator access", () => {
       "workspace.created",
     ]);
 
+    const summary = await admin.query(api.platformAdmin.getWorkspaceSummary, {
+      workspaceId,
+    });
+    expect(summary).toMatchObject({
+      branches: 1,
+      employees: 1,
+      activeEmployees: 1,
+      customers: 1,
+    });
+
+    const employees = await admin.query(
+      api.platformAdmin.listWorkspaceEmployees,
+      {
+        workspaceId,
+        paginationOpts: { numItems: 10, cursor: null },
+      },
+    );
+    expect(employees.page).toHaveLength(1);
+    expect(employees.page[0].role?.key).toBe("super_admin");
+
+    const isolation = await admin.query(
+      api.platformAdmin.getTenantIsolationAudit,
+      {},
+    );
+    expect(isolation.status).toBe("healthy");
+
     const otherUser = t.withIdentity({
       tokenIdentifier: "test|tenant",
       subject: "tenant",

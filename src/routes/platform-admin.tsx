@@ -156,12 +156,25 @@ function AdminConsole({
   });
   const createWorkspace = useMutation(api.platformAdmin.createWorkspace);
   const setWorkspaceStatus = useMutation(api.platformAdmin.setWorkspaceStatus);
+  const isolationAudit = useQuery(
+    api.platformAdmin.getTenantIsolationAudit,
+    {},
+  );
   const selectedWorkspace = useQuery(
     api.platformAdmin.getWorkspace,
     selectedWorkspaceId ? { workspaceId: selectedWorkspaceId } : "skip",
   );
+  const workspaceSummary = useQuery(
+    api.platformAdmin.getWorkspaceSummary,
+    selectedWorkspaceId ? { workspaceId: selectedWorkspaceId } : "skip",
+  );
   const customers = usePaginatedQuery(
     api.platformAdmin.listWorkspaceCustomers,
+    selectedWorkspaceId ? { workspaceId: selectedWorkspaceId } : "skip",
+    { initialNumItems: 10 },
+  );
+  const employees = usePaginatedQuery(
+    api.platformAdmin.listWorkspaceEmployees,
     selectedWorkspaceId ? { workspaceId: selectedWorkspaceId } : "skip",
     { initialNumItems: 10 },
   );
@@ -228,8 +241,8 @@ function AdminConsole({
               Platform administration
             </h1>
             <p className="max-w-2xl text-sm text-muted-foreground">
-              Manage tenant workspaces and review their customer records. Every
-              operation is enforced again by the Convex authorization layer.
+              Manage tenant lifecycle, staff and customer visibility, and tenant
+              isolation health from the Convex authorization boundary.
             </p>
           </div>
           <Button onClick={() => setCreateOpen(true)} className="gap-2">
@@ -237,6 +250,49 @@ function AdminConsole({
             Create workspace
           </Button>
         </header>
+
+        {isolationAudit ? (
+          <Card className="border-white/10 bg-card/80">
+            <CardContent className="space-y-3 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-3">
+                  {isolationAudit.status === "healthy" ? (
+                    <CheckCircle2 className="size-5 text-emerald-400" />
+                  ) : (
+                    <CircleAlert className="size-5 text-amber-400" />
+                  )}
+                  <div>
+                    <p className="text-sm font-medium">Tenant isolation audit</p>
+                    <p className="text-xs text-muted-foreground">
+                      {isolationAudit.workspaceCount} workspaces checked ·{" "}
+                      {isolationAudit.issues.length} issue
+                      {isolationAudit.issues.length === 1 ? "" : "s"} found
+                    </p>
+                  </div>
+                </div>
+                <Badge
+                  variant={
+                    isolationAudit.status === "healthy"
+                      ? "secondary"
+                      : "destructive"
+                  }
+                >
+                  {isolationAudit.status}
+                </Badge>
+              </div>
+              {isolationAudit.issues.slice(0, 5).map((issue) => (
+                <p
+                  key={`${issue.table}-${issue.recordId}`}
+                  className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs"
+                >
+                  <span className="font-medium">{issue.table}</span>: {issue.issue}
+                </p>
+              ))}
+            </CardContent>
+          </Card>
+        ) : (
+          <Skeleton className="h-16" />
+        )}
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
           <Card className="border-white/10 bg-card/80 backdrop-blur">
@@ -341,8 +397,10 @@ function AdminConsole({
 
           <WorkspaceDetails
             workspace={selectedWorkspace}
+            summary={workspaceSummary}
             isLoading={!!selectedWorkspaceId && selectedWorkspace === undefined}
             customers={customers}
+            employees={employees}
             audit={audit}
             onStatusClick={() => {
               setStatusReason("");
@@ -525,8 +583,10 @@ function AdminConsole({
 
 function WorkspaceDetails({
   workspace,
+  summary,
   isLoading,
   customers,
+  employees,
   audit,
   onStatusClick,
 }: {
@@ -534,9 +594,18 @@ function WorkspaceDetails({
     | NonNullable<ReturnType<typeof useQuery<typeof api.platformAdmin.getWorkspace>>>
     | null
     | undefined;
+  summary:
+    | NonNullable<
+        ReturnType<typeof useQuery<typeof api.platformAdmin.getWorkspaceSummary>>
+      >
+    | null
+    | undefined;
   isLoading: boolean;
   customers: ReturnType<
     typeof usePaginatedQuery<typeof api.platformAdmin.listWorkspaceCustomers>
+  >;
+  employees: ReturnType<
+    typeof usePaginatedQuery<typeof api.platformAdmin.listWorkspaceEmployees>
   >;
   audit: ReturnType<typeof usePaginatedQuery<typeof api.platformAdmin.listAuditLog>>;
   onStatusClick: () => void;
@@ -574,6 +643,18 @@ function WorkspaceDetails({
             <Info label="Branches" value={String(workspace.branches.length)} />
             <Info label="Slug" value={workspace.slug} />
           </div>
+          {summary ? (
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+              <Info label="Employees" value={String(summary.employees)} />
+              <Info label="Active staff" value={String(summary.activeEmployees)} />
+              <Info label="Customers" value={String(summary.customers)} />
+              <Info label="Wash jobs" value={String(summary.washJobs)} />
+              <Info label="Carpet orders" value={String(summary.carpetOrders)} />
+              <Info label="Audit rows" value={String(summary.auditLogs)} />
+            </div>
+          ) : (
+            <Skeleton className="h-24" />
+          )}
           <div className="rounded-xl border border-border/70 bg-background/50 p-3">
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Branches
@@ -593,6 +674,62 @@ function WorkspaceDetails({
           >
             {workspace.status === "active" ? "Suspend workspace" : "Restore workspace"}
           </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="border-white/10 bg-card/80">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Users className="size-4 text-primary" />
+            Tenant staff
+          </CardTitle>
+          <CardDescription className="mt-1">
+            Read-only employee, role and branch visibility.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {employees.status === "LoadingFirstPage" ? (
+            <Skeleton className="h-28" />
+          ) : employees.results.length === 0 ? (
+            <p className="py-5 text-center text-sm text-muted-foreground">
+              No staff records in this workspace.
+            </p>
+          ) : (
+            <div className="max-h-64 space-y-2 overflow-y-auto">
+              {employees.results.map((employee) => (
+                <div
+                  key={employee._id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/40 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {employee.fullName}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {employee.role?.name ?? "Role unavailable"}
+                      {employee.branch ? ` · ${employee.branch.name}` : ""}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={
+                      employee.status === "active" ? "secondary" : "destructive"
+                    }
+                  >
+                    {employee.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+          {employees.status === "CanLoadMore" ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => employees.loadMore(10)}
+            >
+              Load more staff
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
 
