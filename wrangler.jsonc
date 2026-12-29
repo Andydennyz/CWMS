@@ -1,0 +1,13 @@
+{
+  // ...
+  "name": "car-wash-management-system",
+  "vars": {
+    "HERCULES_AUTH_REDIRECT_URI": "https://car-wash-management-system.astrid-downloader.workers.dev/auth/callback",
+    "HERCULES_OIDC_AUTHORITY": "https://01marc05ekfv7hk9p1n87qck13.hercules-auth.com",
+    "HERCULES_OIDC_CLIENT_ID": "bEhLxKFUOnqezXOVIjxIzVdjlNCiaNyE",
+    "HTTP_PORT": "8081",
+    "VITE_CONVEX_SITE_URL": "https://dapper-okapi-179.convex.site",
+    "VITE_CONVEX_URL": "https://dapper-okapi-179.convex.cloud"
+  },
+  // ...
+}

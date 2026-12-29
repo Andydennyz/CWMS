@@ -45,3 +45,4 @@ tsconfig.tsbuildinfo
 /wrangler.json
 /wrangler.jsonc
 /wrangler.toml
+!/wrangler.jsonc
